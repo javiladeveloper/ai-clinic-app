@@ -1587,7 +1587,10 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
         }
         val vinculo = AgendaRepo.sesionDeCita(cita.id)
             ?: return (cita.numeroSesion ?: 0) to "no se encontró la sesión de esta cita"
-        val r = pe.saniape.app.data.staff.PacientesRepo.cobrarSesionDetalle(tratamientoId, vinculo.first, monto, metodo, null)
+        // Sin fecha: el servidor la pone en el día de la SESIÓN si ya pasó y su caja sigue
+        // abierta (caso real Centro OMER 29/11/2026: sesiones del sábado registradas el
+        // domingo quedaban en la caja del domingo). Hoy, si es de hoy.
+        val r = pe.saniape.app.data.staff.PacientesRepo.cobrarSesionDetalle(tratamientoId, vinculo.first, monto, metodo, null, fecha = null)
         val numero = vinculo.second ?: cita.numeroSesion ?: 0
         if (r.registrada) {
             pe.saniape.app.data.staff.MetodoPagoPreferido.recordar(cita.pacienteId, metodo)

@@ -1364,14 +1364,18 @@ object PacientesRepo {
     /** Como [cobrarSesion], con el detalle del rechazo (no lo muestra): para reintentar SOLO el cobro. */
     suspend fun cobrarSesionDetalle(
         tratamientoId: String, sesionId: String, monto: Double, metodo: String, notas: String? = null,
-        /** Día del cobro: el del momento en que se actúa (Lima), no el del envío. */
-        fecha: String = hoyClinicaIso(),
+        /**
+         * Día del cobro: el del momento en que se actúa (Lima), no el del envío.
+         * null = no se manda y el servidor usa el día de la SESIÓN si ya pasó y su
+         * caja sigue abierta (decisión 22/11/2026; caso real Centro OMER 29/11).
+         */
+        fecha: String? = hoyClinicaIso(),
     ): pe.saniape.app.data.offline.ResultadoEscritura = postStaffDetalle("/api/staff/pago/registrar", buildJsonObject {
         put("tratamientoId", tratamientoId)
         put("sesionId", sesionId)
         put("monto", monto)
         put("metodo", metodo)
-        put("fecha", fecha)
+        if (fecha != null) put("fecha", fecha)
         if (!notas.isNullOrBlank()) put("notas", notas)
     })
 

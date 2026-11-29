@@ -2574,7 +2574,7 @@ private fun PantallaFichaPacienteContenido(
                     // endpoint que haga las dos cosas juntas, así que si el cobro falla se
                     // dice claro y se ofrece reintentar SOLO el cobro (no volver a completar).
                     if (ok && pago != null) {
-                        val rPago = PacientesRepo.cobrarSesionDetalle(req.trat.id, ses.id, pago.first, pago.second, null)
+                        val rPago = PacientesRepo.cobrarSesionDetalle(req.trat.id, ses.id, pago.first, pago.second, null, fecha = null)
                         if (rPago.registrada) {
                             pe.saniape.app.data.staff.MetodoPagoPreferido.recordar(paciente.id, pago.second)
                             if (!rPago.encolada) pe.saniape.app.ui.clinica.comprobante.ofrecerPagoSunat("Pago registrado (${pago.second})", req.trat.id, pago.first, ses.id)
@@ -2658,7 +2658,7 @@ private fun PantallaFichaPacienteContenido(
                 if (reintentandoCobro) return@DialogoCobroFallido
                 reintentandoCobro = true
                 scope.launch {
-                    val r = PacientesRepo.cobrarSesionDetalle(cf.tratamientoId, cf.sesionId, cf.monto, cf.metodo, null)
+                    val r = PacientesRepo.cobrarSesionDetalle(cf.tratamientoId, cf.sesionId, cf.monto, cf.metodo, null, fecha = null)
                     reintentandoCobro = false
                     if (r.registrada) {
                         pe.saniape.app.data.staff.MetodoPagoPreferido.recordar(paciente.id, cf.metodo)
