@@ -1,0 +1,7 @@
+Nutrición: toda la consulta en una sola pantalla.
+---
+• 🥗 La consulta de nutrición ahora tiene sus pasos de Medidas y Plan alimentario: ya no hay que salir a la ficha del paciente.
+• ⚖️ Las medidas se registran en la consulta aunque la clínica no tome signos vitales.
+• 💡 Al hacer el plan ves cómo viene el paciente (IMC, cuánto bajó o subió) y los planes guardados que le calzan.
+• ⚖️ Si al plan le falta proteína, carbohidratos o grasas, te sugiere alimentos con su porción para agregarlos de un toque.
+• Los chips y los diagnósticos frecuentes de la consulta ahora son de nutrición.
