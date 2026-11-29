@@ -78,25 +78,26 @@ internal fun PasoMotivo(vm: AtencionViewModel, d: DatosConsultaApp, soloLectura:
         CampoTextoClinico(
             label = "Motivo de consulta",
             valor = t["motivo_consulta"].orEmpty(), onChange = { vm.texto("motivo_consulta", it) },
-            frases = frasesDe(d, "motivo", vm.pediatria, vm.derma, vm.oftalmo, vm.otorrino), soloLectura = soloLectura, minLineas = 2,
+            frases = frasesDe(d, "motivo", vm.pediatria, vm.derma, vm.oftalmo, vm.otorrino, vm.nutri), soloLectura = soloLectura, minLineas = 2,
             placeholder = when {
                 dental -> "Ej. Dolor dental al masticar"
+                vm.nutri -> "Ej. Quiere bajar de peso · control mensual"
                 vm.oftalmo -> "Ej. Ve borroso de cerca, le cuesta leer"
                 vm.otorrino -> "Ej. Oído tapado y zumbido desde hace 1 semana"
                 else -> "Ej. Dolor de garganta y fiebre"
             },
         )
         CampoTextoClinico(
-            label = if (dental) "Tiempo de enfermedad (opcional)" else "Tiempo de enfermedad",
+            label = if (dental) "Tiempo de enfermedad (opcional)" else if (vm.nutri) "Desde cuándo (opcional)" else "Tiempo de enfermedad",
             valor = t["tiempo_enfermedad"].orEmpty(), onChange = { vm.texto("tiempo_enfermedad", it) },
-            frases = frasesDe(d, "tiempo", vm.pediatria, vm.derma, vm.oftalmo, vm.otorrino), soloLectura = soloLectura, minLineas = 1,
-            placeholder = "Ej. 3 días · inicio brusco · curso progresivo",
+            frases = frasesDe(d, "tiempo", vm.pediatria, vm.derma, vm.oftalmo, vm.otorrino, vm.nutri), soloLectura = soloLectura, minLineas = 1,
+            placeholder = if (vm.nutri) "Ej. Hace 1 año · subió 8 kg tras el embarazo" else "Ej. 3 días · inicio brusco · curso progresivo",
         )
         CampoTextoClinico(
-            label = if (dental) "Enfermedad actual" else "Relato / síntomas y signos principales",
+            label = if (dental) "Enfermedad actual" else if (vm.nutri) "Cómo le fue desde la última vez" else "Relato / síntomas y signos principales",
             valor = t["relato"].orEmpty(), onChange = { vm.texto("relato", it) },
             frases = emptyList(), soloLectura = soloLectura, minLineas = 4,
-            placeholder = "Relato cronológico…",
+            placeholder = if (vm.nutri) "Pudo seguir el plan, qué le costó, cómo se siente, cambios de ánimo o energía…" else "Relato cronológico…",
         )
         // Oftalmología: «Antecedentes oftalmológicos» (en `observaciones`, como la web) en vez de funciones biológicas.
         if (vm.oftalmo) {
@@ -109,10 +110,20 @@ internal fun PasoMotivo(vm: AtencionViewModel, d: DatosConsultaApp, soloLectura:
         }
         if (!dental && !vm.oftalmo) {
             CampoTextoClinico(
-                label = "Funciones biológicas",
+                label = if (vm.nutri) "Apetito, digestión y sueño (opcional)" else "Funciones biológicas",
                 valor = t["funciones_biologicas"].orEmpty(), onChange = { vm.texto("funciones_biologicas", it) },
                 frases = emptyList(), soloLectura = soloLectura, minLineas = 1,
-                placeholder = "Apetito, sed, sueño, orina, deposiciones",
+                placeholder = if (vm.nutri) "Apetito, sed, digestión, deposiciones, sueño" else "Apetito, sed, sueño, orina, deposiciones",
+            )
+        }
+        // Nutrición: su evaluación (el `examen_fisico` de su consulta) va aquí, sin paso aparte (como la web).
+        if (vm.nutri) {
+            CampoTextoClinico(
+                label = "Evaluación nutricional: hábitos y alimentación",
+                valor = t["examen_fisico"].orEmpty(), onChange = { vm.texto("examen_fisico", it) },
+                frases = frasesDe(d, "examen", nutri = true), soloLectura = soloLectura, minLineas = 3,
+                placeholder = "Qué come en un día normal (recordatorio de 24 horas), horarios, antojos, alergias o intolerancias, actividad física…",
+                porLinea = true,
             )
         }
     }
@@ -224,7 +235,7 @@ internal fun PasoExamen(vm: AtencionViewModel, d: DatosConsultaApp, soloLectura:
                 else -> "Examen físico: general y regional"
             },
             valor = vm.borrador.textos["examen_fisico"].orEmpty(), onChange = { vm.texto("examen_fisico", it) },
-            frases = frasesDe(d, "examen", vm.pediatria, vm.derma, vm.oftalmo, vm.otorrino), soloLectura = soloLectura, minLineas = if (psiq || oftalmo) 3 else 6,
+            frases = frasesDe(d, "examen", vm.pediatria, vm.derma, vm.oftalmo, vm.otorrino, vm.nutri), soloLectura = soloLectura, minLineas = if (psiq || oftalmo) 3 else 6,
             placeholder = if (dental) "Ej. Tejidos blandos sin alteraciones; pieza 36 con cavidad profunda…"
             else "Ej. BEG, LOTEP. Orofaringe congestiva, amígdalas hipertróficas con exudado…",
             porLinea = true,
@@ -594,13 +605,13 @@ internal fun BotonChico(
  */
 internal fun frasesDe(
     d: DatosConsultaApp, campo: String, pediatria: Boolean = false, derma: Boolean = false,
-    oftalmo: Boolean = false, otorrino: Boolean = false,
+    oftalmo: Boolean = false, otorrino: Boolean = false, nutri: Boolean = false,
 ): List<FraseFrecuenteApp> {
     val clave = if (d.flags.dental) "odonto_$campo" else campo
     val aprendidas = d.frases.filter { it.campo == clave && it.texto.isNotBlank() }
         .distinctBy { normalizarFrase(it.texto) }
         .sortedByDescending { it.usos }
-    val variante = if (d.flags.dental) "odonto" else varianteFrases(derma = derma, pediatria = pediatria, oftalmo = oftalmo, otorrino = otorrino)
+    val variante = if (d.flags.dental) "odonto" else varianteFrases(derma = derma, pediatria = pediatria, oftalmo = oftalmo, otorrino = otorrino, nutri = nutri)
     return frasesConBase(
         basePropia(variante, campo), aprendidas,
         ajenas = frasesAjenas(variante, campo), baseAntes = tieneBasePropia(variante, campo),
@@ -612,11 +623,15 @@ internal fun frasesDe(
  * se deciden antes): dermatología gana a pediatría, pediatría a oftalmología y
  * oftalmología a otorrino. Ninguna → "medicina".
  */
-internal fun varianteFrases(derma: Boolean = false, pediatria: Boolean = false, oftalmo: Boolean = false, otorrino: Boolean = false): String = when {
+internal fun varianteFrases(
+    derma: Boolean = false, pediatria: Boolean = false, oftalmo: Boolean = false, otorrino: Boolean = false, nutri: Boolean = false,
+): String = when {
     derma -> "derma"
     pediatria -> "pediatria"
     oftalmo -> "oftalmo"
     otorrino -> "otorrino"
+    // Nutrición (2026-11-28): sus motivos, hábitos e indicaciones; nunca los de medicina.
+    nutri -> "nutri"
     else -> "medicina"
 }
 
@@ -626,20 +641,21 @@ private fun basesConChips(variante: String): Map<String, List<FraseFrecuenteApp>
     "pediatria" -> FRASES_BASE_PEDIATRIA
     "oftalmo" -> FRASES_BASE_OFTALMO
     "otorrino" -> FRASES_BASE_OTORRINO
+    "nutri" -> FRASES_BASE_NUTRICION
     else -> null
 }
 
 private fun basePropia(variante: String, campo: String): List<FraseFrecuenteApp> = basesConChips(variante)?.get(campo).orEmpty()
 
 /** Especialidades de UN órgano (VARIANTES_ACOTADAS de la web): lo general de medicina no les sirve. */
-internal val VARIANTES_ACOTADAS = setOf("oftalmo", "otorrino")
+internal val VARIANTES_ACOTADAS = setOf("oftalmo", "otorrino", "nutri")
 
 /** Todos los textos base de una variante para un campo (los que la app muestra y los que solo conoce). */
 private fun textosBase(variante: String, campo: String): List<String> =
     basesConChips(variante)?.get(campo)?.map { it.texto } ?: TEXTOS_BASE_OTRAS_VARIANTES[variante]?.get(campo).orEmpty()
 
 /** Las variantes de FRASES_BASE de la web. */
-private val TODAS_LAS_VARIANTES = listOf("medicina", "odonto", "psiq", "psico", "gineco", "derma", "oftalmo", "otorrino", "pediatria")
+private val TODAS_LAS_VARIANTES = listOf("medicina", "odonto", "psiq", "psico", "gineco", "derma", "oftalmo", "otorrino", "pediatria", "nutri")
 
 /**
  * frasesAjenas de la web: las frases base de OTRAS variantes para ese campo

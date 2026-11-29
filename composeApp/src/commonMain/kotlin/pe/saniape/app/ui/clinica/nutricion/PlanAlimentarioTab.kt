@@ -78,6 +78,7 @@ import pe.saniape.app.data.staff.kcalParaUsar
 import pe.saniape.app.data.staff.macrosDePlan
 import pe.saniape.app.data.staff.normalizarComidas
 import pe.saniape.app.data.staff.LimitesAlimento
+import pe.saniape.app.data.staff.ItemComida
 import pe.saniape.app.data.staff.avisoItemsIlegibles
 import pe.saniape.app.data.staff.detalleVisible
 import pe.saniape.app.data.staff.itemConHabitual
@@ -149,6 +150,11 @@ fun PlanAlimentarioTab(
     clinicaId: String? = null,
     /** "📅 Agendar siguiente control" tras guardar (la ficha lo pasa solo si no tiene cita por delante). */
     onAgendarControl: (() -> Unit)? = null,
+    /**
+     * Es el paso «Plan alimentario» de la consulta de nutrición (2026-11-28): el editor se abre
+     * solo si ESTA cita todavía no dejó un plan, partiendo del vigente; se puede mantener tal cual.
+     */
+    enConsulta: Boolean = false,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -170,11 +176,22 @@ fun PlanAlimentarioTab(
     // null = cerrado · "nuevo" · id del plan que se edita
     var editor by remember { mutableStateOf(if (abrirNuevo && puedeEditar) "nuevo" else null) }
     LaunchedEffect(Unit) { if (abrirNuevo) onAbiertoNuevo() }
+    // En la consulta: una vez cargados los planes, abre uno nuevo si la cita aún no dejó el suyo.
+    var decidioConsulta by remember { mutableStateOf(false) }
+    LaunchedEffect(items, enConsulta) {
+        val ya = items
+        if (enConsulta && !decidioConsulta && ya != null) {
+            decidioConsulta = true
+            if (puedeEditar && ya.none { it.citaId == citaId }) editor = "nuevo"
+        }
+    }
     // El plan recién guardado: imprimir y mandarlo por WhatsApp quedan ahí mismo.
     var recien by remember { mutableStateOf<String?>(null) }
     var confirmarBorrar by remember { mutableStateOf<PlanAlimentacion?>(null) }
     var borrando by remember { mutableStateOf(false) }
     var comoPlantilla by remember { mutableStateOf<PlanAlimentacion?>(null) }
+    // El plan recién guardado es nuevo en la clínica: se PROPONE guardarlo para reutilizar.
+    var proponerReutilizar by remember { mutableStateOf(false) }
 
     if (cargando && items == null) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -227,8 +244,28 @@ fun PlanAlimentarioTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BotonPlan("🖨 Imprimir / PDF") { imprimir(g) }
                     if (waValido) BotonPlan("💬 Enviar por WhatsApp") { enviarWhatsApp(g) }
-                    onAgendarControl?.let { agendar -> BotonPlan("📅 Agendar siguiente control") { recien = null; agendar() } }
+                    onAgendarControl?.let { agendar -> BotonPlan(if (enConsulta) "Seguir: próximo control →" else "📅 Agendar siguiente control") { recien = null; agendar() } }
                 }
+                if (puedeEditar && proponerReutilizar) {
+                    Text("💡 Este plan es nuevo en la clínica. Guárdalo y la próxima vez aparecerá sugerido para pacientes con el mismo objetivo.",
+                        color = c.texto, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BotonPlan("💾 Guardarlo para reutilizar", lleno = true) { proponerReutilizar = false; comoPlantilla = g }
+                        BotonPlan("Ahora no") { proponerReutilizar = false }
+                    }
+                }
+            }
+        }
+        // En la consulta, con el plan sin tocar: seguir con el vigente es una opción a la vista.
+        if (enConsulta && editor == null && guardado == null && planes.isNotEmpty() && onAgendarControl != null) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.md.dp)).background(c.chipBg)
+                    .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.md.dp)).padding(12.dp),
+            ) {
+                Text(if (planes.any { it.citaId == citaId }) "✓ Esta consulta ya dejó su plan." else "Sigue con el plan vigente, sin cambios.",
+                    color = c.texto, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                BotonPlan("Seguir: próximo control →", lleno = true) { onAgendarControl() }
             }
         }
         if (puedeEditar && planes.isNotEmpty()) BotonPlan("＋ Nuevo plan", lleno = true) { editor = "nuevo" }
@@ -273,9 +310,10 @@ fun PlanAlimentarioTab(
                 citaId = citaId,
                 clinicaId = clinicaId,
                 onCerrar = { editor = null },
-                onGuardado = { p, nuevo ->
+                onGuardado = { p, nuevo, conviene ->
                     editor = null
                     recien = p.id
+                    proponerReutilizar = conviene
                     items = pe.saniape.app.data.staff.ordenarPlanes(if (nuevo) listOf(p) + planes else planes.map { if (it.id == p.id) p else it })
                 },
             )
@@ -420,7 +458,7 @@ private fun TarjetaPlan(
 private fun DialogoGuardarPlantilla(plan: PlanAlimentacion, onCerrar: () -> Unit) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
-    var nombre by remember { mutableStateOf(plan.objetivo?.take(60).orEmpty()) }
+    var nombre by remember { mutableStateOf(pe.saniape.app.data.staff.nombrePlantillaSugerido(plan.objetivo, plan.kcal)) }
     var guardando by remember { mutableStateOf(false) }
     var errores by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -475,7 +513,8 @@ private fun EditorPlan(
     citaId: String?,
     clinicaId: String?,
     onCerrar: () -> Unit,
-    onGuardado: (PlanAlimentacion, Boolean) -> Unit,
+    /** El tercer dato: es un plan nuevo que la clínica no tiene guardado (se propone guardarlo para reutilizar). */
+    onGuardado: (PlanAlimentacion, Boolean, Boolean) -> Unit,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -488,6 +527,16 @@ private fun EditorPlan(
     var plantillas by remember { mutableStateOf<List<PlantillaPlan>>(emptyList()) }
     LaunchedEffect(nuevo) { if (nuevo) plantillas = PlanAlimentacionRepo.plantillas() }
     var origen by remember { mutableStateOf(if (ultimo != null) "ultimo" else "blanco") }
+    // 💡 Cómo viene el paciente y qué planes guardados le calzan (NutricionSugerencias): con las
+    // mismas medidas de la pestaña ⚖️ Medidas. Solo en un plan nuevo.
+    var mediciones by remember { mutableStateOf<List<pe.saniape.app.data.staff.MedicionCorporal>>(emptyList()) }
+    LaunchedEffect(nuevo, pacienteId) { if (nuevo) mediciones = MedicionesRepo.listar(pacienteId).orEmpty() }
+    val lectura = remember(mediciones, edad) { pe.saniape.app.data.staff.lecturaNutricional(mediciones, edad) }
+    val calculoHoy = remember(ultimo, lectura.peso, edad) { pe.saniape.app.data.staff.calculoConPesoDeHoy(ultimo?.calculo, lectura.peso, edad) }
+    val sugeridas = remember(plantillas, lectura.objetivo, calculoHoy, ultimo) {
+        pe.saniape.app.data.staff.sugerirPlantillas(plantillas, lectura.objetivo, calculoHoy?.kcal ?: ultimo?.kcal)
+    }
+    var destinoBalance by remember { mutableStateOf<Int?>(null) }
     var menuOrigen by remember { mutableStateOf(false) }
     var borrarPlantilla by remember { mutableStateOf(false) }
     var borrandoPlantilla by remember { mutableStateOf(false) }
@@ -563,7 +612,8 @@ private fun EditorPlan(
                 // Lo escrito ya cuenta para el autocompletado: la próxima vez se vuelve a pedir.
                 PlanAlimentacionRepo.olvidarSugerencias()
                 Toaster.exito(if (nuevo) "Plan guardado" else "Plan actualizado")
-                onGuardado(fila, nuevo)
+                onGuardado(fila, nuevo, nuevo && pe.saniape.app.data.staff.convieneGuardarParaReutilizar(
+                    b.objetivo, b.kcal?.toIntOrNull(), cont.comidas.count { it.detalle.isNotBlank() || it.items.isNotEmpty() }, plantillas, origen))
             } else {
                 val msg = r.rechazo?.error ?: "No se pudo guardar. Intenta de nuevo."
                 errores = listOf(msg)
@@ -593,7 +643,46 @@ private fun EditorPlan(
         ) { EtqForm("Fecha") }
         CajaSelectorForm(fechaPlan(fecha)) { elegirFecha = true }
 
+        // 💡 Cómo viene: lo que dicen sus medidas, antes de decidir el plan. Ayuda, no indicación.
+        if (nuevo && (lectura.lineas.isNotEmpty() || lectura.alertas.isNotEmpty())) {
+            Spacer(Modifier.height(12.dp))
+            SeccionPlan {
+                Text("💡 CÓMO VIENE", color = c.textoSuave, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Text(lectura.lineas.joinToString(" · "), color = c.texto, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                lectura.alertas.forEach { a ->
+                    Text("⚠ $a", color = c.pend, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                }
+                val objSug = lectura.objetivo?.takeIf { cont.objetivo.isBlank() }
+                val kcalSug = calculoHoy?.takeIf { it.kcal.toString() != cont.kcal.trim() }
+                if (objSug != null) {
+                    Spacer(Modifier.height(8.dp))
+                    BotonPlan("🎯 Objetivo sugerido: ${objSug.etiqueta.lowercase()}") { cont = cont.copy(objetivo = objSug.etiqueta) }
+                }
+                if (kcalSug != null) {
+                    Spacer(Modifier.height(8.dp))
+                    val vigente = ultimo?.kcal?.takeIf { it != kcalSug.kcal }
+                    BotonPlan("🔥 Con el peso de hoy: ${kcalSug.kcal} kcal${vigente?.let { " (el plan vigente tiene $it)" }.orEmpty()}") {
+                        calculo = kcalSug.aJson()
+                        cont = usarCalculoEnEditor(cont, kcalSug)
+                        Toaster.exito("${kcalParaUsar(kcalSug)} kcal al día${if (kcalSug.conPiso) " (el mínimo recomendado)" else ""}")
+                    }
+                }
+            }
+        }
+
         if (nuevo) {
+            // ⭐ Los planes guardados que le calzan a este paciente, a un toque.
+            if (sugeridas.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                EtqForm("Planes guardados que le calzan")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    sugeridas.forEach { s ->
+                        ChipPlan("⭐ ${s.plantilla.nombre}${s.plantilla.kcal?.let { " · $it kcal" }.orEmpty()} — ${s.motivo}", activo = origen == s.plantilla.id) {
+                            partirDe(s.plantilla.id)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             EtqForm("Partir de")
             val etiquetaOrigen = when (origen) {
@@ -654,7 +743,7 @@ private fun EditorPlan(
             BotonPlan(if (calcAbierta) "🧮 Cerrar calculadora" else "🧮 Calcular requerimiento") { calcAbierta = !calcAbierta }
             if (calcAbierta) {
                 Spacer(Modifier.height(8.dp))
-                Calculadora(pacienteId, edad, calculo) { s ->
+                Calculadora(pacienteId, edad, calculo ?: if (nuevo) ultimo?.calculo else null, lectura.objetivo) { s ->
                     calculo = s.aJson()
                     cont = usarCalculoEnEditor(cont, s)
                     calcAbierta = false
@@ -775,6 +864,15 @@ private fun EditorPlan(
                 Toaster.exito("Plan: ${e.kcal} kcal · P ${numJs(e.proteinasPct)} % · C ${numJs(e.carbohidratosPct)} % · G ${numJs(e.grasasPct)} %")
             },
         )
+        // ⚖️ Qué agregar (o a qué bajarle) para que el día calce con el requerimiento.
+        BalancePlanUi(
+            comidas = cont.comidas, kcal = kcalNum, proteinasPct = pP, carbohidratosPct = pC, grasasPct = pG,
+            lista = remember(alimentos.porRef) { alimentos.porRef.values.toList() }, usos = alimentos.usos, evitar = cont.evitar,
+            destino = destinoBalance, onDestino = { destinoBalance = it },
+            onAgregar = { k, item ->
+                setComida(k) { cm -> if (cm.items.size >= LimitesAlimento.ITEMS_POR_COMIDA) cm else cm.copy(items = cm.items + item) }
+            },
+        )
 
         // ── Indicaciones ──
         listOf(
@@ -836,7 +934,12 @@ private fun EditorPlan(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Calculadora(pacienteId: String, edad: Int?, previo: JsonObject?, onUsar: (SnapshotCalculo) -> Unit) {
+private fun Calculadora(
+    pacienteId: String, edad: Int?, previo: JsonObject?,
+    /** Lo que sugiere su IMC: el objetivo de entrada cuando el plan no trae uno. */
+    objetivoSugerido: ObjetivoPeso? = null,
+    onUsar: (SnapshotCalculo) -> Unit,
+) {
     val c = Sania.colors
     // Peso y talla de la última medición (las mismas de la pestaña ⚖️ Medidas).
     var ultimoPeso by remember { mutableStateOf<Double?>(null) }
@@ -852,7 +955,7 @@ private fun Calculadora(pacienteId: String, edad: Int?, previo: JsonObject?, onU
     var pesoTxt by remember { mutableStateOf<String?>(null) } // null = sin tocar → la última medición
     var tallaTxt by remember { mutableStateOf<String?>(null) }
     var actividad by remember { mutableStateOf(NivelActividad.de(pv("actividad")) ?: NivelActividad.LIGERA) }
-    var objetivo by remember { mutableStateOf(ObjetivoPeso.de(pv("objetivo")) ?: ObjetivoPeso.MANTENER) }
+    var objetivo by remember { mutableStateOf(ObjetivoPeso.de(pv("objetivo")) ?: objetivoSugerido ?: ObjetivoPeso.MANTENER) }
     var menuActividad by remember { mutableStateOf(false) }
 
     val peso = pesoTxt ?: ultimoPeso?.let(::numJs).orEmpty()
@@ -1003,6 +1106,72 @@ private fun SeccionPlan(modifier: Modifier = Modifier, contenido: @Composable Co
 private fun Pildora(texto: String, color: androidx.compose.ui.graphics.Color, fondo: androidx.compose.ui.graphics.Color) {
     Text(texto, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp)).background(fondo).padding(horizontal = 8.dp, vertical = 2.dp))
+}
+
+/**
+ * ⚖️ Balancear el plan (2026-11-28, gemelo de components/nutricion/BalancePlan.tsx): si un macro
+ * queda bajo, hasta tres alimentos ricos en él con su porción casera, para agregarlos de un toque
+ * a la comida elegida; si queda alto, qué alimentos del plan lo suben más.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BalancePlanUi(
+    comidas: List<pe.saniape.app.data.staff.ComidaEditor>,
+    kcal: Double?, proteinasPct: Double?, carbohidratosPct: Double?, grasasPct: Double?,
+    lista: List<pe.saniape.app.data.staff.Alimento>, usos: Map<String, Int>, evitar: String?,
+    destino: Int?, onDestino: (Int) -> Unit,
+    onAgregar: (Int, ItemComida) -> Unit,
+) {
+    val c = Sania.colors
+    val dia = remember(comidas) { pe.saniape.app.data.staff.aporteDeComidas(comidas.map { it.items }) }
+    if (!dia.conItems) return
+    val d = remember(dia, kcal, proteinasPct, carbohidratosPct, grasasPct) {
+        pe.saniape.app.data.staff.desbalance(pe.saniape.app.data.staff.compararConPlan(dia.total, kcal, proteinasPct, carbohidratosPct, grasasPct))
+    }
+    val falta = d.falta.firstOrNull()
+    if (falta == null && d.sobra.isEmpty()) return
+    val yaPuestos = remember(comidas) { comidas.flatMap { it.items }.map { refAlimento(it) }.toSet() }
+    val sugeridos = remember(lista, falta, yaPuestos, evitar, usos) {
+        if (falta == null) emptyList() else pe.saniape.app.data.staff.sugerirAlimentos(lista, falta.macro, falta.gramos, yaPuestos, evitar, usos)
+    }
+    val conNombre = comidas.filter { it.tiempo.isNotBlank() }
+    // Por defecto, la comida principal (el almuerzo) o la primera.
+    val elegida = conNombre.firstOrNull { it.k == destino }
+        ?: conNombre.firstOrNull { it.tiempo.contains("almuerzo", ignoreCase = true) } ?: conNombre.firstOrNull()
+
+    Spacer(Modifier.height(8.dp))
+    SeccionPlan {
+        Text("⚖️ PARA BALANCEAR", color = c.textoSuave, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+        if (falta != null) {
+            Text("Faltan ${numJs(falta.gramos)} g de ${falta.macro.etiqueta}." +
+                if (sugeridos.isNotEmpty()) " Puedes agregar:" else " No encontré un alimento que calce y no esté ya en el plan.",
+                color = c.texto, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            if (sugeridos.isNotEmpty() && elegida != null) {
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    sugeridos.forEach { s ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
+                                .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp))
+                                .clickable { onAgregar(elegida.k, s.item) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text("＋ ${pe.saniape.app.data.staff.lineaItem(s.item)}", color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("+${numJs(s.aporta)} g de ${falta.macro.etiqueta} · ${s.kcal} kcal", color = c.textoSuave, fontSize = 11.sp)
+                        }
+                    }
+                }
+                Text("Se agrega en:", color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    conNombre.forEach { cm -> ChipPlan(cm.tiempo, activo = cm.k == elegida.k) { onDestino(cm.k) } }
+                }
+            }
+        }
+        d.sobra.forEach { s ->
+            val mayores = pe.saniape.app.data.staff.mayoresAportes(comidas.map { it.tiempo to it.items }, s.macro)
+            Text("Sobran ${numJs(s.gramos)} g de ${s.macro.etiqueta}." +
+                if (mayores.isNotEmpty()) " Lo que más aporta: ${mayores.joinToString(" · ") { "${it.nombre} (${it.comida}, ${numJs(it.gramos)} g)" }}. Baja su porción o cámbialo." else "",
+                color = c.texto, fontSize = 13.sp, modifier = Modifier.padding(top = if (falta != null) 8.dp else 4.dp))
+        }
+    }
 }
 
 @Composable

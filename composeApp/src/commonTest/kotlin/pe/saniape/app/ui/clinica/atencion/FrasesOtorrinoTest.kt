@@ -33,14 +33,15 @@ class FrasesOtorrinoTest {
 
     @Test fun ajenasComoLaWeb() {
         // Tamaños de frasesAjenas(...) calculados con la web (FRASES_BASE de lib/frases-clinicas.ts).
-        assertEquals(95, frasesAjenas("otorrino", "motivo").size)
-        assertEquals(4, frasesAjenas("otorrino", "tiempo").size)
-        assertEquals(65, frasesAjenas("otorrino", "examen").size)
-        assertEquals(65, frasesAjenas("otorrino", "indicaciones").size)
-        assertEquals(94, frasesAjenas("oftalmo", "motivo").size)
-        assertEquals(5, frasesAjenas("oftalmo", "tiempo").size)
-        assertEquals(75, frasesAjenas("oftalmo", "examen").size)
-        assertEquals(64, frasesAjenas("oftalmo", "indicaciones").size)
+        // 2026-11-28: suben con la variante de NUTRICIÓN (16 motivos, 7 tiempos, 15 de evaluación, 13 indicaciones).
+        assertEquals(111, frasesAjenas("otorrino", "motivo").size)
+        assertEquals(11, frasesAjenas("otorrino", "tiempo").size)
+        assertEquals(80, frasesAjenas("otorrino", "examen").size)
+        assertEquals(78, frasesAjenas("otorrino", "indicaciones").size)
+        assertEquals(110, frasesAjenas("oftalmo", "motivo").size)
+        assertEquals(12, frasesAjenas("oftalmo", "tiempo").size)
+        assertEquals(90, frasesAjenas("oftalmo", "examen").size)
+        assertEquals(77, frasesAjenas("oftalmo", "indicaciones").size)
         // Lo que también es de la propia no es ajeno («Dolor de garganta» está en otorrino).
         assertFalse(normalizarFrase("Dolor de garganta") in frasesAjenas("otorrino", "motivo"))
         assertTrue(normalizarFrase(murmullo) in frasesAjenas("otorrino", "examen"))

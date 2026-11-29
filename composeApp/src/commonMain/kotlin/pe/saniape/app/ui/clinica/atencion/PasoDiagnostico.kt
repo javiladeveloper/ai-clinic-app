@@ -89,6 +89,7 @@ internal fun PasoDiagnostico(vm: AtencionViewModel, d: DatosConsultaApp, soloLec
             gineco = vm.gineco,
             oftalmo = vm.oftalmo,
             otorrino = vm.otorrino,
+            nutri = vm.nutri,
         )
     }
 }
@@ -147,6 +148,8 @@ internal fun EditorDiagnosticosCie(
     oftalmo: Boolean = false,
     /** Otorrinolaringología: los frecuentes del oído, nariz y garganta (viajan en la app) y su ejemplo. */
     otorrino: Boolean = false,
+    /** Nutrición: sus frecuentes (obesidad, desnutrición, diabetes, dislipidemia…) y su ejemplo. */
+    nutri: Boolean = false,
     /** La nota de arriba (la de la consulta cita la NTS 139). */
     nota: String = "CIE-10 con tipo: Presuntivo, Definitivo o Repetido (NTS 139, 4.2.9). Sin siglas.",
 ) {
@@ -160,8 +163,8 @@ internal fun EditorDiagnosticosCie(
     val consulta = q.trim()
     val editable = !soloLectura && !lleno
     // Los frecuentes del rubro (el servidor los manda con q vacío): una vez.
-    LaunchedEffect(dental, psiq, derma, oftalmo, otorrino, editable) {
-        if (editable && frecuentesRubro.isEmpty()) frecuentesRubro = AtencionRepo.buscarCie10("", dental, psiq, derma, oftalmo, otorrino)
+    LaunchedEffect(dental, psiq, derma, oftalmo, otorrino, nutri, editable) {
+        if (editable && frecuentesRubro.isEmpty()) frecuentesRubro = AtencionRepo.buscarCie10("", dental, psiq, derma, oftalmo, otorrino, nutri)
     }
     // Búsqueda con debounce de 300 ms (cada letra nueva cancela la anterior).
     LaunchedEffect(consulta, dental, editable) {
@@ -218,7 +221,7 @@ internal fun EditorDiagnosticosCie(
                 placeholder = {
                     Text(
                         if (lista.isNotEmpty()) "Agregar otro diagnóstico (código o palabras)…"
-                        else ejemploCie10(dental, gineco, psiq, derma, oftalmo, otorrino).let { (cod, pal) -> "Busca por código ($cod) o por palabras ($pal)…" },
+                        else ejemploCie10(dental, gineco, psiq, derma, oftalmo, otorrino, nutri).let { (cod, pal) -> "Busca por código ($cod) o por palabras ($pal)…" },
                         fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 },

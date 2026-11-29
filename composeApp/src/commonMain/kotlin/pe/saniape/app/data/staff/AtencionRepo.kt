@@ -117,6 +117,9 @@ object AtencionRepo {
             val resp = http.get("${Supabase.SITE_URL}/api/staff/atencion/consulta") {
                 header("Authorization", "Bearer $tk")
                 parameter("cita", citaId)
+                // Esta versión conoce los pasos «medidas» y «alimentacion» de la consulta de
+                // nutrición (2026-11-28): sin esto el servidor manda los de antes.
+                parameter("nutri", "1")
             }
             val texto = resp.bodyAsText()
             if (resp.status.value in 200..299) {
@@ -141,8 +144,9 @@ object AtencionRepo {
      */
     suspend fun buscarCie10(
         q: String, dental: Boolean, psiq: Boolean = false, derma: Boolean = false, oftalmo: Boolean = false, otorrino: Boolean = false,
+        nutri: Boolean = false,
     ): List<DiagnosticoCie> {
-        if (q.trim().length < 2) frecuentesCie10Locales(dental, psiq, derma, oftalmo, otorrino)?.let { return it }
+        if (q.trim().length < 2) frecuentesCie10Locales(dental, psiq, derma, oftalmo, otorrino, nutri)?.let { return it }
         val tk = token() ?: return emptyList()
         return try {
             val resp = http.get("${Supabase.SITE_URL}/api/staff/cie10") {

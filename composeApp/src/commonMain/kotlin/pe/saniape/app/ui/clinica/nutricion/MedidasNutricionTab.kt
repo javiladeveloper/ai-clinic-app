@@ -96,6 +96,11 @@ fun MedidasNutricionTab(
     onAbiertoAlInicio: () -> Unit = {},
     /** "🥗 Continuar con el plan alimentario →" tras guardar (la ficha cambia de pestaña). */
     onContinuarPlan: (() -> Unit)? = null,
+    /**
+     * Es el paso «Medidas» de la consulta de nutrición (2026-11-28): el formulario se abre solo si
+     * ESTA cita todavía no tiene sus medidas, y lo que sigue es el paso siguiente de la consulta.
+     */
+    enConsulta: Boolean = false,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -110,6 +115,15 @@ fun MedidasNutricionTab(
     }
     var registrar by remember { mutableStateOf(abrirAlInicio && puedeEditar) }
     LaunchedEffect(Unit) { if (abrirAlInicio) onAbiertoAlInicio() }
+    // En la consulta: una vez cargadas las medidas, abre el formulario si la cita aún no tiene las suyas.
+    var decidioConsulta by remember { mutableStateOf(false) }
+    LaunchedEffect(items, enConsulta) {
+        val ya = items
+        if (enConsulta && !decidioConsulta && ya != null) {
+            decidioConsulta = true
+            if (puedeEditar && ya.none { it.citaId == citaId }) registrar = true
+        }
+    }
     // Recién guardada: el paso que sigue (el plan alimentario) a un toque, sin buscar la pestaña.
     var recienGuardada by remember { mutableStateOf(false) }
     var confirmarBorrar by remember { mutableStateOf<MedicionCorporal?>(null) }
@@ -141,17 +155,18 @@ fun MedidasNutricionTab(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("⚖️ Peso, talla y medidas", color = c.texto, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        if (recienGuardada && onContinuarPlan != null) {
+        val yaEnEstaCita = enConsulta && lista.any { it.citaId == citaId }
+        if ((recienGuardada || yaEnEstaCita) && onContinuarPlan != null) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.md.dp)).background(c.okBg)
                     .border(1.dp, c.ok, RoundedCornerShape(Sania.shape.md.dp)).padding(12.dp),
             ) {
-                Text("✓ Medidas guardadas", color = c.ok, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(if (enConsulta) "✓ Medidas de esta consulta registradas" else "✓ Medidas guardadas", color = c.ok, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BotonMedidas("🥗 Continuar con el plan alimentario →", onClick = onContinuarPlan)
-                    Text("Listo", color = c.textoSuave, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).clickable { recienGuardada = false }
+                    BotonMedidas(if (enConsulta) "Seguir →" else "🥗 Continuar con el plan alimentario →", onClick = onContinuarPlan)
+                    Text(if (enConsulta) "＋ Otra medición" else "Listo", color = c.textoSuave, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).clickable { if (enConsulta) registrar = true else recienGuardada = false }
                             .padding(horizontal = 12.dp, vertical = 8.dp))
                 }
             }

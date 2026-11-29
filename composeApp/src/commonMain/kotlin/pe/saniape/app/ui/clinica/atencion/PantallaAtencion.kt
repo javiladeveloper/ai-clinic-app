@@ -312,6 +312,24 @@ private fun ColumnScope.ContenidoAtencion(
                         )
                     }
                 }
+                // 🥗 NUTRICIÓN (2026-11-28): las medidas y el plan alimentario son pasos de la
+                // consulta — sin salir a la ficha y estén o no los signos vitales (web: ConsultaGuiada).
+                "medidas" -> if (pacienteId != null) {
+                    pe.saniape.app.ui.clinica.nutricion.MedidasNutricionTab(
+                        pacienteId = pacienteId, puedeEditar = !soloLectura && (ctx.puede("pacientes") || ctx.puede("sesiones")),
+                        edad = d.flags.edad, citaId = d.cita.id, enConsulta = true,
+                        onContinuarPlan = { vm.siguiente() },
+                    )
+                } else PasoPendiente("Medidas")
+                "alimentacion" -> if (pacienteId != null) {
+                    pe.saniape.app.ui.clinica.nutricion.PlanAlimentarioTab(
+                        pacienteId = pacienteId, pacienteNombre = d.cita.paciente?.nombre.orEmpty(), pacienteDocumento = d.cita.paciente?.dni,
+                        edad = d.flags.edad, puedeEditar = !soloLectura && (ctx.puede("pacientes") || ctx.puede("sesiones")),
+                        telefono = d.cita.paciente?.telefono, clinicaNombre = ctx.clinicaNombre, clinicaDireccion = ctx.clinicaDireccion,
+                        logoUrl = ctx.logoUrl, colorPrincipal = ctx.colorPrincipal, citaId = d.cita.id, clinicaId = ctx.clinicaId,
+                        enConsulta = true, onAgendarControl = { vm.irAClave("plan") },
+                    )
+                } else PasoPendiente("Plan alimentario")
                 "diagnostico" -> PasoDiagnostico(vm, d, soloLectura)
                 "plan" -> PasoPlan(
                     vm, d, soloLectura, acciones,

@@ -135,6 +135,15 @@ class AtencionViewModel(
     val pasos: List<PasoAtencion> get() = pasosConPsiquiatria(datos?.flags?.pasos ?: emptyList(), psiq)
         .let { if (examenOftalmoActivo) pasosOftalmologia(it) else it }
     val pasoActual: PasoAtencion? get() = pasos.getOrNull(paso)
+    /**
+     * NUTRICIÓN (2026-11-28): la consulta trae sus pasos «medidas» y «alimentacion» (los manda el
+     * servidor, pasosDePerfil). Con ellos cambian los chips, los diagnósticos frecuentes y los
+     * textos del primer paso; la evaluación nutricional se escribe junto al motivo.
+     */
+    val nutri: Boolean get() = pasos.any { it.clave == "alimentacion" }
+
+    /** Va al paso de esa clave, si la consulta lo tiene. */
+    fun irAClave(clave: String) { pasos.indexOfFirst { it.clave == clave }.takeIf { it >= 0 }?.let(::irA) }
     /** Sin datos todavía = solo lectura (no se edita lo que no cargó). */
     val soloLectura: Boolean get() = datos?.flags?.soloLectura ?: true
     val esUltimoPaso: Boolean get() = pasos.isNotEmpty() && paso >= pasos.lastIndex
