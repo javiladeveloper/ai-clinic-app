@@ -1,0 +1,3 @@
+El pago de una sesión atrasada va a la caja de su día.
+---
+• 💳 Si registras hoy una sesión de un día anterior y la cobras al completarla, el pago entra a la caja del día de la sesión (si esa caja ya se cerró, entra hoy).
