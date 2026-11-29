@@ -263,6 +263,11 @@ data class FraseFrecuenteApp(
 
 @Serializable
 data class FlagsConsulta(
+    /**
+     * La variante de frases que decidió el servidor (2026-11-28): "fisio", "estetica", "capilar",
+     * "podologia", "nutri"… Un servidor anterior no la manda (null): la app decide como antes.
+     */
+    val variante: String? = null,
     val dental: Boolean = false,
     val esProcedimiento: Boolean = false,
     val recetasAplica: Boolean = false,

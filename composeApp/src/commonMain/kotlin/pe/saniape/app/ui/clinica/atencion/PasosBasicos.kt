@@ -82,6 +82,10 @@ internal fun PasoMotivo(vm: AtencionViewModel, d: DatosConsultaApp, soloLectura:
             placeholder = when {
                 dental -> "Ej. Dolor dental al masticar"
                 vm.nutri -> "Ej. Quiere bajar de peso · control mensual"
+                d.flags.variante == "fisio" -> "Ej. Dolor lumbar al agacharse"
+                d.flags.variante == "estetica" -> "Ej. Arrugas en la frente y manchas"
+                d.flags.variante == "capilar" -> "Ej. Caída del cabello desde hace 6 meses"
+                d.flags.variante == "podologia" -> "Ej. Uña encarnada en el dedo gordo"
                 vm.oftalmo -> "Ej. Ve borroso de cerca, le cuesta leer"
                 vm.otorrino -> "Ej. Oído tapado y zumbido desde hace 1 semana"
                 else -> "Ej. Dolor de garganta y fiebre"
@@ -611,7 +615,11 @@ internal fun frasesDe(
     val aprendidas = d.frases.filter { it.campo == clave && it.texto.isNotBlank() }
         .distinctBy { normalizarFrase(it.texto) }
         .sortedByDescending { it.usos }
-    val variante = if (d.flags.dental) "odonto" else varianteFrases(derma = derma, pediatria = pediatria, oftalmo = oftalmo, otorrino = otorrino, nutri = nutri)
+    // Fisioterapia, estética, capilar y podología (2026-11-28): la variante la manda el servidor
+    // (`flags.variante`); cada una con su base y sin nada de medicina.
+    val delServidor = d.flags.variante?.takeIf { it in VARIANTES_DEL_SERVIDOR }
+    val variante = if (d.flags.dental) "odonto" else delServidor
+        ?: varianteFrases(derma = derma, pediatria = pediatria, oftalmo = oftalmo, otorrino = otorrino, nutri = nutri)
     return frasesConBase(
         basePropia(variante, campo), aprendidas,
         ajenas = frasesAjenas(variante, campo), baseAntes = tieneBasePropia(variante, campo),
@@ -642,20 +650,28 @@ private fun basesConChips(variante: String): Map<String, List<FraseFrecuenteApp>
     "oftalmo" -> FRASES_BASE_OFTALMO
     "otorrino" -> FRASES_BASE_OTORRINO
     "nutri" -> FRASES_BASE_NUTRICION
+    "fisio" -> FRASES_BASE_FISIO
+    "estetica" -> FRASES_BASE_ESTETICA
+    "capilar" -> FRASES_BASE_CAPILAR
+    "podologia" -> FRASES_BASE_PODOLOGIA
     else -> null
 }
 
 private fun basePropia(variante: String, campo: String): List<FraseFrecuenteApp> = basesConChips(variante)?.get(campo).orEmpty()
 
 /** Especialidades de UN órgano (VARIANTES_ACOTADAS de la web): lo general de medicina no les sirve. */
-internal val VARIANTES_ACOTADAS = setOf("oftalmo", "otorrino", "nutri")
+internal val VARIANTES_ACOTADAS = setOf("oftalmo", "otorrino", "nutri", "fisio", "estetica", "capilar", "podologia")
+
+/** Las variantes que la app toma de `flags.variante` (no tienen bandera propia en el ViewModel). */
+internal val VARIANTES_DEL_SERVIDOR = setOf("fisio", "estetica", "capilar", "podologia")
 
 /** Todos los textos base de una variante para un campo (los que la app muestra y los que solo conoce). */
 private fun textosBase(variante: String, campo: String): List<String> =
     basesConChips(variante)?.get(campo)?.map { it.texto } ?: TEXTOS_BASE_OTRAS_VARIANTES[variante]?.get(campo).orEmpty()
 
 /** Las variantes de FRASES_BASE de la web. */
-private val TODAS_LAS_VARIANTES = listOf("medicina", "odonto", "psiq", "psico", "gineco", "derma", "oftalmo", "otorrino", "pediatria", "nutri")
+private val TODAS_LAS_VARIANTES = listOf("medicina", "odonto", "psiq", "psico", "gineco", "derma", "oftalmo", "otorrino", "pediatria", "nutri",
+    "fisio", "estetica", "capilar", "podologia")
 
 /**
  * frasesAjenas de la web: las frases base de OTRAS variantes para ese campo

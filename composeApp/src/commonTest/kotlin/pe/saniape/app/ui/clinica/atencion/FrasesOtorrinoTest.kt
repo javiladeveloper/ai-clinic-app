@@ -32,16 +32,22 @@ class FrasesOtorrinoTest {
     }
 
     @Test fun ajenasComoLaWeb() {
-        // Tamaños de frasesAjenas(...) calculados con la web (FRASES_BASE de lib/frases-clinicas.ts).
-        // 2026-11-28: suben con la variante de NUTRICIÓN (16 motivos, 7 tiempos, 15 de evaluación, 13 indicaciones).
-        assertEquals(111, frasesAjenas("otorrino", "motivo").size)
-        assertEquals(11, frasesAjenas("otorrino", "tiempo").size)
-        assertEquals(80, frasesAjenas("otorrino", "examen").size)
-        assertEquals(78, frasesAjenas("otorrino", "indicaciones").size)
-        assertEquals(110, frasesAjenas("oftalmo", "motivo").size)
-        assertEquals(12, frasesAjenas("oftalmo", "tiempo").size)
-        assertEquals(90, frasesAjenas("oftalmo", "examen").size)
-        assertEquals(77, frasesAjenas("oftalmo", "indicaciones").size)
+        // 2026-11-28: antes se fijaban los TAMAÑOS exactos, que cambian cada vez que se agrega una
+        // especialidad. Lo que importa: lo de las demás especialidades es ajeno, y lo propio no.
+        for (v in listOf("otorrino", "oftalmo")) {
+            val ajenas = frasesAjenas(v, "motivo")
+            assertTrue(normalizarFrase("Fiebre") in ajenas, v)                 // medicina
+            assertTrue(normalizarFrase("Bajar de peso") in ajenas, v)          // nutrición
+            assertTrue(normalizarFrase("Dolor lumbar") in ajenas, v)           // fisioterapia (y medicina)
+            assertTrue(normalizarFrase("Caída del cabello") in ajenas, v)      // capilar
+            assertTrue(normalizarFrase("Uña encarnada") in ajenas, v)          // podología
+            assertTrue(normalizarFrase("Flacidez facial") in ajenas, v)        // estética
+        }
+        assertFalse(normalizarFrase("Dolor de oído") in frasesAjenas("otorrino", "motivo"))
+        // Y al revés: en la consulta de un fisio, lo de otorrino y lo de medicina son ajenos.
+        assertTrue(normalizarFrase("Dolor de oído") in frasesAjenas("fisio", "motivo"))
+        assertTrue(normalizarFrase("Fiebre") in frasesAjenas("fisio", "motivo"))
+        assertFalse(normalizarFrase("Dolor cervical") in frasesAjenas("fisio", "motivo"))
         // Lo que también es de la propia no es ajeno («Dolor de garganta» está en otorrino).
         assertFalse(normalizarFrase("Dolor de garganta") in frasesAjenas("otorrino", "motivo"))
         assertTrue(normalizarFrase(murmullo) in frasesAjenas("otorrino", "examen"))
