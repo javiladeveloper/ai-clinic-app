@@ -79,6 +79,11 @@ class MainActivity : ComponentActivity() {
     private fun abrirConversacionSiToca(intent: Intent?) {
         val ruta = intent?.getStringExtra(SaniaFcmService.EXTRA_URL) ?: return
         intent.removeExtra(SaniaFcmService.EXTRA_URL)
+        // «Tu campaña … corre en Meta» (01/12/2026): Campañas es nativa, se abre en la app.
+        if (pe.saniape.app.ui.CampaniaMetaPendiente.idDeUrl(ruta) != null) {
+            pe.saniape.app.ui.CampaniaMetaPendiente.pedirDesdeUrl(ruta)
+            return
+        }
         if (!SaniaFcmService.esUrlConversacion(ruta)) return
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("${pe.saniape.app.data.Supabase.SITE_URL}$ruta"))

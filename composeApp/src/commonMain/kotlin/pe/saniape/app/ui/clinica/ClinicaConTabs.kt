@@ -126,6 +126,15 @@ fun ClinicaConTabs(
     var verPresupuestos by remember { mutableStateOf(false) }
     var fichaEnPresupuestos by remember { mutableStateOf(false) }
     var verCampanias by remember { mutableStateOf(false) }
+    // El aviso «Tu campaña … corre en Meta y Sani no la ofrece» (01/12/2026): abre
+    // Campañas con ESA campaña prellenada. Se espera a tener el contexto (permisos).
+    var metaPorAbrir by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pe.saniape.app.ui.CampaniaMetaPendiente.actual, ctx) {
+        val id = pe.saniape.app.ui.CampaniaMetaPendiente.actual ?: return@LaunchedEffect
+        val cx = ctx ?: return@LaunchedEffect
+        if (cx.puede("servicios") || cx.puede("marketing")) { metaPorAbrir = id; verCampanias = true }
+        pe.saniape.app.ui.CampaniaMetaPendiente.consumir()
+    }
     var verActividad by remember { mutableStateOf(false) }
     var verMiPlan by remember { mutableStateOf(false) }
     var verMiCalendario by remember { mutableStateOf(false) }
@@ -633,7 +642,10 @@ fun ClinicaConTabs(
                 enter = entrarDetalle(), exit = salirDetalle(),
             ) {
                 Box(Modifier.fillMaxSize().background(c.fondo)) {
-                    pe.saniape.app.ui.clinica.campanias.PantallaCampanias(ctx = contexto, onSalir = { verCampanias = false })
+                    pe.saniape.app.ui.clinica.campanias.PantallaCampanias(
+                        ctx = contexto, onSalir = { verCampanias = false; metaPorAbrir = null },
+                        abrirMetaId = metaPorAbrir, onMetaAbierta = { metaPorAbrir = null },
+                    )
                 }
             }
             AnimatedVisibility(

@@ -73,6 +73,11 @@ import pe.saniape.app.ui.conIndicador
 import pe.saniape.app.ui.fechaDMA
 import pe.saniape.app.ui.theme.Sania
 import pe.saniape.app.data.staff.simboloMoneda
+import pe.saniape.app.data.staff.CampaniaMetaApp
+import pe.saniape.app.data.staff.CampaniasMetaRepo
+import pe.saniape.app.data.staff.LecturaMeta
+import pe.saniape.app.data.staff.estadoMetaLegible
+import pe.saniape.app.data.staff.sugerirDesdeMeta
 
 /**
  * 🎉 Campañas (Más → Administración). Gemelo de app/(app)/campanias en la web:
@@ -82,7 +87,12 @@ import pe.saniape.app.data.staff.simboloMoneda
  * (lo decide el padre; el servidor valida igual).
  */
 @Composable
-fun PantallaCampanias(ctx: ContextoStaff, onSalir: () -> Unit) {
+fun PantallaCampanias(
+    ctx: ContextoStaff, onSalir: () -> Unit,
+    /** Desde el aviso «Tu campaña … corre en Meta» (01/12/2026): abre ESA ya prellenada. */
+    abrirMetaId: String? = null,
+    onMetaAbierta: () -> Unit = {},
+) {
     val tpl = LocalTerminologiaPaciente.current
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -97,17 +107,49 @@ fun PantallaCampanias(ctx: ContextoStaff, onSalir: () -> Unit) {
     var porAvisar by remember { mutableStateOf<CampaniaGestion?>(null) }
     var confirmarATodos by remember { mutableStateOf<CampaniaGestion?>(null) }
     var avisando by remember { mutableStateOf<String?>(null) }
+    // Campañas de Meta (01/12/2026): la lista y el formulario prellenado de la que se activa.
+    var meta by remember { mutableStateOf<LecturaMeta?>(null) }
+    var metaLeida by remember { mutableStateOf(false) }
+    var prefill by remember { mutableStateOf<FormCampania?>(null) }
+    var verPausadas by remember { mutableStateOf(false) }
 
     LaunchedEffect(ctx.clinicaId, recarga) {
         try {
             lista = CampaniasRepo.listar()
             fallo = false
             if (servicios.isEmpty()) servicios = runCatching { ServiciosRepo.listar() }.getOrDefault(emptyList())
+            meta = runCatching { CampaniasMetaRepo.leer() }.getOrNull()
+            metaLeida = true
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (_: Exception) {
             if (lista == null) fallo = true
         }
+    }
+
+    fun activarDeMeta(cm: CampaniaMetaApp) {
+        editando = null
+        prefill = sugerirDesdeMeta(cm, servicios, hoy)
+        formAbierto = true
+    }
+
+    fun descartarMeta(cm: CampaniaMetaApp, descartar: Boolean) {
+        scope.launch {
+            if (CampaniasMetaRepo.descartar(cm.id, descartar)) recarga++ else Toaster.error("No se pudo guardar")
+        }
+    }
+
+    // Desde el push: cuando la lista de Meta y el catálogo ya cargaron, abre esa campaña.
+    LaunchedEffect(abrirMetaId, metaLeida, servicios) {
+        val id = abrirMetaId ?: return@LaunchedEffect
+        if (!metaLeida) return@LaunchedEffect
+        val cm = meta?.campanias?.firstOrNull { it.id == id }
+        when {
+            cm == null -> Toaster.info("Esa campaña de Meta ya no está disponible.")
+            cm.unidaId != null -> Toaster.info("«${cm.nombre}» ya está activada en Sania.")
+            else -> activarDeMeta(cm)
+        }
+        onMetaAbierta()
     }
 
     fun alternar(cp: CampaniaGestion) {
@@ -195,11 +237,12 @@ fun PantallaCampanias(ctx: ContextoStaff, onSalir: () -> Unit) {
     if (formAbierto) {
         FormularioCampania(
             inicial = editando,
+            prefill = if (editando == null) prefill else null,
             servicios = servicios.filter { it.activo },
             hoy = hoy,
             flujo = ctx.flujo,
-            onCerrar = { formAbierto = false },
-            onGuardado = { formAbierto = false; recarga++ },
+            onCerrar = { formAbierto = false; prefill = null },
+            onGuardado = { formAbierto = false; prefill = null; recarga++ },
         )
     }
 
@@ -220,7 +263,7 @@ fun PantallaCampanias(ctx: ContextoStaff, onSalir: () -> Unit) {
                 }
                 Box(
                     Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp)).background(c.navy)
-                        .clickable(enabled = lista != null) { editando = null; formAbierto = true }
+                        .clickable(enabled = lista != null) { editando = null; prefill = null; formAbierto = true }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) { Text("+ Nueva", color = c.sobreNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
@@ -251,6 +294,21 @@ fun PantallaCampanias(ctx: ContextoStaff, onSalir: () -> Unit) {
                                     " El bot de WhatsApp puede ofrecer las vigentes como gancho.",
                                 color = c.textoSuave, fontSize = Sania.txt.pequeno, modifier = Modifier.padding(top = Sania.dim.md),
                             )
+                        }
+                        // CAMPAÑAS DE META (01/12/2026): las que corren sin promo, arriba; las pausadas plegadas.
+                        meta?.let { m ->
+                            val sinUnir = m.campanias.filter { it.unidaId == null && !it.descartada && it.estado !in setOf("ARCHIVED", "DELETED") }
+                            val corriendo = sinUnir.filter { estadoMetaLegible(it.estado) != "Pausada" }
+                            val pausadas = sinUnir.filter { estadoMetaLegible(it.estado) == "Pausada" }
+                            val unidas = m.campanias.filter { it.unidaId != null }
+                            if (sinUnir.isNotEmpty()) item {
+                                SeccionMetaPendientes(
+                                    lista = if (verPausadas) corriendo + pausadas else corriendo, pausadas = pausadas.size, verPausadas = verPausadas,
+                                    onAlternarPausadas = { verPausadas = !verPausadas },
+                                    onActivar = { activarDeMeta(it) }, onDescartar = { descartarMeta(it, true) },
+                                )
+                            }
+                            if (unidas.isNotEmpty()) item { SeccionMetaRendimiento(unidas) }
                         }
                         if (actual.isEmpty()) {
                             item {
@@ -310,6 +368,10 @@ private fun TarjetaCampania(
                 Text(textoEstado, color = colorEstado, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
+        if (cp.metaCampaniaId != null) {
+            Text("📣 Meta" + (cp.metaEstado?.let { " · ${estadoMetaLegible(it)}" } ?: ""), color = c.navy, fontSize = Sania.txt.mini,
+                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+        }
         Text(etiquetaCampania(cp), color = c.teal, fontSize = Sania.txt.pequeno, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
         Text(
             "$alcance · ${fechaDMA(cp.fechaInicio)}" + (cp.fechaFin?.let { " al ${fechaDMA(it)}" } ?: " (sin fin)"),
@@ -361,6 +423,8 @@ private fun OpcionTarjeta(titulo: String, detalle: String?, sel: Boolean, modifi
 @Composable
 private fun FormularioCampania(
     inicial: CampaniaGestion?, servicios: List<ServicioApp>, hoy: String,
+    /** Nueva desde una campaña de Meta: los datos que dice el anuncio (el dueño revisa el precio). */
+    prefill: FormCampania? = null,
     /** El flujo de la clínica: cómo se llama su cita de entrada (Consulta / Evaluación / Valoración). */
     flujo: pe.saniape.app.data.staff.FlujoClinica = pe.saniape.app.data.staff.FlujoClinica(),
     onCerrar: () -> Unit, onGuardado: () -> Unit,
@@ -368,7 +432,7 @@ private fun FormularioCampania(
     val moneda = pe.saniape.app.ui.monedaUI()
     val c = Sania.colors
     val scope = rememberCoroutineScope()
-    var f by remember { mutableStateOf(FormCampania.desde(inicial, hoy)) }
+    var f by remember { mutableStateOf(prefill ?: FormCampania.desde(inicial, hoy)) }
     var guardando by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var eligiendoDesde by remember { mutableStateOf(false) }
@@ -413,13 +477,21 @@ private fun FormularioCampania(
 
     val tipoActual = TIPOS_CAMPANIA.first { it.first == f.tipo }
     DialogoForm(
-        titulo = if (inicial == null) "Nueva campaña" else "Editar campaña",
+        titulo = if (inicial != null) "Editar campaña" else if (prefill != null) "Activar campaña de Meta" else "Nueva campaña",
         subtitulo = null,
         textoAccion = if (guardando) "Guardando…" else if (inicial == null) "Crear campaña" else "Guardar cambios",
         accionHabilitada = !guardando && !cargandoRegalos,
         onCancelar = onCerrar,
         onAccion = { guardar() },
     ) {
+        if (inicial == null && prefill != null) {
+            Text(
+                "📣 Lo llenamos con lo que dice tu campaña de Meta. Revisa el tipo de promoción, el precio y los servicios antes de crearla: Sani la ofrecerá tal cual a quien escriba desde sus anuncios.",
+                color = c.texto, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.navy.copy(alpha = 0.08f)).padding(12.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+        }
         error?.let {
             Text(
                 "⚠ $it", color = c.error, fontSize = 13.sp,
@@ -706,4 +778,67 @@ private fun CampoDecimal(valor: String, placeholder: String, onCambio: (String) 
         singleLine = true, placeholder = { Text(placeholder) }, colors = coloresCampoForm(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
     )
+}
+
+
+/** «📣 En Meta, sin promoción en Sania» (gemelo del panel web). */
+@Composable
+private fun SeccionMetaPendientes(
+    lista: List<CampaniaMetaApp>, pausadas: Int, verPausadas: Boolean, onAlternarPausadas: () -> Unit,
+    onActivar: (CampaniaMetaApp) -> Unit, onDescartar: (CampaniaMetaApp) -> Unit,
+) {
+    val c = Sania.colors
+    val moneda = pe.saniape.app.ui.monedaUI()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.md.dp)).background(c.superficie)
+            .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.md.dp)).padding(14.dp),
+    ) {
+        Text("📣 En Meta, sin promoción en Sania", color = c.texto, fontSize = Sania.txt.cuerpo, fontWeight = FontWeight.Bold)
+        Text("Actívala y Sani le ofrecerá esa promoción a quien escriba desde sus anuncios. Revisa el precio antes de activarla.",
+            color = c.textoSuave, fontSize = Sania.txt.mini, modifier = Modifier.padding(top = 2.dp))
+        if (lista.isEmpty()) {
+            Text("Ninguna campaña sin promoción está corriendo ahora en Meta.", color = c.textoSuave, fontSize = Sania.txt.mini, modifier = Modifier.padding(top = 8.dp))
+        }
+        lista.forEach { cm ->
+            Spacer(Modifier.height(10.dp))
+            Text(cm.nombre, color = c.texto, fontSize = Sania.txt.pequeno, fontWeight = FontWeight.Bold)
+            val detalle = buildString {
+                append("Meta · ${estadoMetaLegible(cm.estado)}")
+                if (cm.gastoCentavos > 0) append(" · gastado ${pe.saniape.app.data.staff.dineroCorto(cm.gastoCentavos / 100.0, moneda)} · ${cm.conversaciones} escribieron")
+            }
+            Text(detalle, color = c.textoSuave, fontSize = Sania.txt.mini)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AccionTexto("Activar en Sania", c.navy) { onActivar(cm) }
+                AccionTexto("No es una promoción", c.textoSuave) { onDescartar(cm) }
+            }
+        }
+        if (pausadas > 0) {
+            AccionTexto(if (verPausadas) "Ocultar las pausadas" else "Ver $pausadas pausada${if (pausadas == 1) "" else "s"} en Meta", c.navy) { onAlternarPausadas() }
+        }
+    }
+}
+
+/** «Lo que trajo cada campaña de Meta»: gasto y escribieron (Meta) + agendaron, vinieron y cobrado (Sania). */
+@Composable
+private fun SeccionMetaRendimiento(unidas: List<CampaniaMetaApp>) {
+    val c = Sania.colors
+    val moneda = pe.saniape.app.ui.monedaUI()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.md.dp)).background(c.superficie)
+            .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.md.dp)).padding(14.dp),
+    ) {
+        Text("Lo que trajo cada campaña de Meta", color = c.texto, fontSize = Sania.txt.cuerpo, fontWeight = FontWeight.Bold)
+        unidas.forEach { cm ->
+            Spacer(Modifier.height(10.dp))
+            Text(cm.nombre, color = c.texto, fontSize = Sania.txt.pequeno, fontWeight = FontWeight.Bold)
+            Text("Meta · ${estadoMetaLegible(cm.estado)} → ${cm.unidaNombre.orEmpty()}", color = c.textoSuave, fontSize = Sania.txt.mini)
+            Text(
+                "Gasto ${pe.saniape.app.data.staff.dineroCorto(cm.gastoCentavos / 100.0, moneda)} · ${cm.conversaciones} escribieron · " +
+                    "${cm.agendaron} agendaron · ${cm.vinieron} vinieron · cobrado ${pe.saniape.app.data.staff.dineroCorto(cm.cobrado, moneda)}",
+                color = c.teal, fontSize = Sania.txt.mini, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Text("Gasto y «escribieron» son de Meta (últimos 30 días). Si la campaña se pausa o termina, Sani deja de ofrecer la promoción a gente nueva; a quien ya escribió se le respeta 7 días.",
+            color = c.textoSuave, fontSize = Sania.txt.mini, modifier = Modifier.padding(top = 10.dp))
+    }
 }

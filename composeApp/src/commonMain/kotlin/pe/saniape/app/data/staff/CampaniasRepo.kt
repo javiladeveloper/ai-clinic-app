@@ -54,6 +54,9 @@ data class CampaniaGestion(
     val incluyeEntrada: Boolean = false,
     /** «Solo para estas especialidades» (vacío = toda la clínica; 18/11/2026). */
     val especialidadIds: List<String> = emptyList(),
+    /** Unida a una campaña de Meta (01/12/2026) y su estado allá. */
+    val metaCampaniaId: String? = null,
+    val metaEstado: String? = null,
 )
 
 /** Estado de una campaña frente a hoy (espejo de la lista web). */
@@ -125,6 +128,10 @@ data class FormCampania(
     val incluyeEntradaInicial: Boolean = false,
     /** «Solo para estas especialidades» (vacío = toda la clínica). */
     val especialidadIds: List<String> = emptyList(),
+    /** Nueva desde una campaña de Meta (CampaniasMetaRepo): queda unida a ella. */
+    val metaCampaniaId: String? = null,
+    /** El estado en Meta al activarla (una pausada no se ofrece hasta que corra). */
+    val metaEstado: String? = null,
 ) {
     companion object {
         fun desde(c: CampaniaGestion?, hoy: String): FormCampania = if (c == null) FormCampania(desde = hoy) else FormCampania(
@@ -193,6 +200,11 @@ fun cuerpoGuardarCampania(f: FormCampania, id: String?): JsonObject = buildJsonO
     put("especialidad_ids", buildJsonArray { if (f.alcance != "servicios") f.especialidadIds.forEach { add(JsonPrimitive(it)) } })
     // Solo si aplica (campoIncluyeEntrada): un servidor sin la columna no recibe el campo.
     campoIncluyeEntrada(f.incluyeEntrada, f.alcance, f.incluyeEntradaInicial)?.let { put("incluye_entrada", it) }
+    // Unida a su campaña de Meta, solo al CREARLA (01/12/2026, como la web).
+    if (id == null && f.metaCampaniaId != null) {
+        put("meta_campania_id", f.metaCampaniaId)
+        f.metaEstado?.let { put("meta_estado", it) }
+    }
     if (f.regalosCargados) put("regalos", buildJsonArray {
         f.regalos.filter { it.procedimientoId.isNotBlank() }.forEach { r ->
             add(buildJsonObject {
@@ -226,6 +238,8 @@ internal fun parsearCampania(o: JsonObject): CampaniaGestion? {
         incluyeEntrada = o.str("incluye_entrada") == "true",
         especialidadIds = (o["especialidad_ids"] as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s != "null" } }.orEmpty(),
+        metaCampaniaId = o.str("meta_campania_id"),
+        metaEstado = o.str("meta_estado"),
     )
 }
 

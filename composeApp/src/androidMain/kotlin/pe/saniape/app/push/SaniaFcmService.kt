@@ -36,7 +36,9 @@ class SaniaFcmService : FirebaseMessagingService() {
         // botón Confirmar a la vista. Un aviso que solo abre la app deja al
         // paciente buscando qué hacer.
         // Un paciente pide hablar con alguien (Sani escaló): lleva a ESA conversación.
-        mostrar(titulo, cuerpo, msg.data["citaId"], msg.data["citaFecha"], msg.data["url"]?.takeIf { esUrlConversacion(it) })
+        // Una campaña de Meta sin promo (01/12/2026): abre Campañas con ella prellenada.
+        mostrar(titulo, cuerpo, msg.data["citaId"], msg.data["citaFecha"],
+            msg.data["url"]?.takeIf { esUrlConversacion(it) || pe.saniape.app.ui.CampaniaMetaPendiente.idDeUrl(it) != null })
     }
 
     override fun onNewToken(token: String) {
