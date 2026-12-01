@@ -155,11 +155,13 @@ internal val TEXTOS_BASE_OTRAS_VARIANTES: Map<String, Map<String, List<String>>>
     ),
     "psiq" to mapOf(
         "motivo" to listOf(
+            "Depresión",
             "Tristeza / ánimo bajo",
             "Ansiedad",
             "Ataques de pánico",
             "Insomnio",
             "Irritabilidad",
+            "Estrés",
             "Ideas de muerte",
             "Consumo de alcohol",
             "Consumo de sustancias",
@@ -190,6 +192,7 @@ internal val TEXTOS_BASE_OTRAS_VARIANTES: Map<String, Map<String, List<String>>>
     "psico" to mapOf(
         "motivo" to listOf(
             "Ansiedad",
+            "Depresión",
             "Tristeza / ánimo bajo",
             "Estrés",
             "Problemas de pareja",
