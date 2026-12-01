@@ -76,4 +76,37 @@ class EvaluacionAuditivaTest {
         assertTrue(esAudiologia("Venta de audífonos"))
         assertFalse(esAudiologia("Otorrinolaringología"))
     }
+
+    // 01/12/2026: mejor oído, enmascaramiento (△ □ [ ]) y molestia (UCL), igual que la web.
+    @Test fun mejorOidoEnmascaradoYMolestia() {
+        val d = DatosAuditivos(
+            anamnesis = Anamnesis(mejorOido = "izquierdo"),
+            audiometria = mapOf(
+                Oido.OD to AudiometriaOido(mapOf(500 to Umbral(30, enm = true)), mapOf(1000 to Umbral(10, enm = true)), mapOf(4000 to Umbral(80))),
+                Oido.OI to AudiometriaOido(),
+            ),
+        )
+        val json = datosAJson(d)
+        assertEquals(VERSION_DATOS_AUDITIVOS.toString(), json["version"].toString())
+        val vuelta = normalizarDatos(json)
+        assertEquals("izquierdo", vuelta.anamnesis.mejorOido)
+        assertEquals(Umbral(30, enm = true), vuelta.aud(Oido.OD).aerea[500])
+        assertEquals(Umbral(10, enm = true), vuelta.aud(Oido.OD).osea[1000])
+        assertEquals(Umbral(80), vuelta.aud(Oido.OD).ucl[4000])
+        assertEquals(Oido.OI, oidoParaEmpezar(vuelta))
+        assertNull(oidoParaEmpezar(DatosAuditivos(anamnesis = Anamnesis(mejorOido = "igual"))))
+        // La molestia no cambia el promedio.
+        assertEquals(promedioTonal(d.aud(Oido.OD).aerea), promedioTonal(d.aud(Oido.OD).copy(ucl = emptyMap()).aerea))
+    }
+
+    @Test fun tocarConEnmascaradoYMolestia() {
+        val vacio = AudiometriaOido()
+        // Un toque en el centro de la cuadrícula (unidades del lienzo).
+        val enm = tocarAudiograma(vacio, ViaAudiometria.AEREA, sinRespuesta = false, px = 120f, py = 180f, enmascarado = true)!!
+        assertTrue(enm.aerea.values.single().enm)
+        val ucl = tocarAudiograma(vacio, ViaAudiometria.UCL, sinRespuesta = true, px = 120f, py = 180f, enmascarado = true)!!
+        assertEquals(1, ucl.ucl.size)
+        assertFalse(ucl.ucl.values.single().nr); assertFalse(ucl.ucl.values.single().enm)
+        assertTrue(ucl.aerea.isEmpty())
+    }
 }

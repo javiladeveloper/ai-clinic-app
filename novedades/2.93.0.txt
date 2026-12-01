@@ -1,0 +1,5 @@
+Audiología: mejor oído, enmascaramiento y molestia (UCL).
+---
+• 👂 En la anamnesis, «Mejor oído (según el paciente)»: al pasar a la audiometría te dice por cuál empezar y resalta ese audiograma.
+• △ □ Casilla «Enmascarado»: el umbral se grafica con su símbolo (aérea △ / □, ósea [ / ]).
+• U Nuevo «Molestia (UCL)»: marca los umbrales de molestia; salen en el audiograma y en el informe.

@@ -44,9 +44,18 @@ const val DB_MAX = 120
 const val DB_PASO = 5
 const val UMBRAL_BRECHA_DB = 15
 
-data class Umbral(val db: Int, val nr: Boolean = false)
+/** `enm` = medido con ENMASCARAMIENTO (01/12/2026): aérea △ / □, ósea [ / ] (ASHA). */
+data class Umbral(val db: Int, val nr: Boolean = false, val enm: Boolean = false)
 typealias Curva = Map<Int, Umbral>
-data class AudiometriaOido(val aerea: Curva = emptyMap(), val osea: Curva = emptyMap())
+/** `ucl` = umbrales de MOLESTIA (discomfort, 01/12/2026): se grafican con «U» y no entran al promedio. */
+data class AudiometriaOido(val aerea: Curva = emptyMap(), val osea: Curva = emptyMap(), val ucl: Curva = emptyMap())
+
+/** Versión de los datos que entiende esta app (la web: VERSION_DATOS_AUDITIVOS). Con la 2 el servidor no rellena nada. */
+const val VERSION_DATOS_AUDITIVOS = 2
+
+/** Mejor oído según el paciente (01/12/2026): derecho | izquierdo | igual. */
+val MEJORES_OIDO = listOf("derecho" to "Derecho", "izquierdo" to "Izquierdo", "igual" to "Igual")
+fun nombreMejorOido(v: String?): String? = when (v) { "derecho" -> "Derecho"; "izquierdo" -> "Izquierdo"; "igual" -> "Oye igual por los dos"; else -> null }
 
 enum class GradoPerdida(val clave: String, val etiqueta: String) {
     NORMAL("normal", "Audición normal"), LEVE("leve", "Pérdida leve"), MODERADA("moderada", "Pérdida moderada"),
@@ -64,8 +73,11 @@ val HALLAZGOS_OTOSCOPIA = listOf("Conducto permeable", "Membrana timpánica ínt
 val HALLAZGOS_QUE_IMPIDEN = listOf("Tapón de cerumen", "Conducto inflamado", "Secreción", "Cuerpo extraño")
 
 data class Anamnesis(
-    val motivos: List<String> = emptyList(), val lado: String? = null, val tiempo: String = "",
+    val motivos: List<String> = emptyList(), val lado: String? = null,
+    val tiempo: String = "",
     val ruido: Boolean? = null, val familiares: Boolean? = null, val audifonosPrevios: Boolean? = null, val notas: String = "",
+    /** Mejor oído según el paciente (01/12/2026): por ahí se empieza la audiometría. Al final: no corre las posiciones. */
+    val mejorOido: String? = null,
 )
 data class OtoscopiaOido(val hallazgos: List<String> = emptyList(), val nota: String = "")
 data class Otoscopia(val od: OtoscopiaOido = OtoscopiaOido(), val oi: OtoscopiaOido = OtoscopiaOido(), val apto: Boolean? = null, val indicacion: String = "") {
@@ -103,18 +115,21 @@ private fun JsonObject?.num(k: String, min: Int, max: Int) = (this?.get(k) as? J
 
 fun dbValido(v: Int) = v in DB_MIN..DB_MAX && v % DB_PASO == 0
 
-private fun curva(j: JsonObject?, fs: List<Int>): Curva = fs.mapNotNull { f ->
+private fun curva(j: JsonObject?, fs: List<Int>, marcas: Boolean = true): Curva = fs.mapNotNull { f ->
     val u = j.o(f.toString()) ?: return@mapNotNull null
     val db = (u["db"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it % 1.0 == 0.0 }?.toInt() ?: return@mapNotNull null
     if (!dbValido(db)) return@mapNotNull null
-    f to Umbral(db, (u["nr"] as? JsonPrimitive)?.content == "true")
+    // La molestia (UCL) no lleva «no respondió» ni enmascarado.
+    f to Umbral(db, marcas && (u["nr"] as? JsonPrimitive)?.content == "true", marcas && (u["enm"] as? JsonPrimitive)?.content == "true")
 }.toMap()
+private fun mejor(v: String?) = v?.takeIf { it == "derecho" || it == "izquierdo" || it == "igual" }
 
 fun normalizarDatos(crudo: JsonElement?): DatosAuditivos {
     val d = crudo as? JsonObject
     val an = d.o("anamnesis"); val ot = d.o("otoscopia"); val au = d.o("audiometria"); val lo = d.o("logo"); val co = d.o("conclusion"); val de = d.o("demostracion")
     fun oto(o: Oido) = OtoscopiaOido(ot.o(o.clave).lista("hallazgos"), ot.o(o.clave).s("nota", 500))
-    fun aud(o: Oido) = AudiometriaOido(curva(au.o(o.clave).o("aerea"), FRECUENCIAS_AEREA), curva(au.o(o.clave).o("osea"), FRECUENCIAS_OSEA))
+    fun aud(o: Oido) = AudiometriaOido(curva(au.o(o.clave).o("aerea"), FRECUENCIAS_AEREA), curva(au.o(o.clave).o("osea"), FRECUENCIAS_OSEA),
+        curva(au.o(o.clave).o("ucl"), FRECUENCIAS_AEREA, marcas = false))
     fun log(o: Oido) = Logo(lo.o(o.clave).num("srt", DB_MIN, DB_MAX), lo.o(o.clave).num("discriminacion", 0, 100), lo.o(o.clave).num("intensidad", DB_MIN, DB_MAX))
     fun con(o: Oido): ConclusionOido {
         val c = co.o(o.clave)
@@ -123,7 +138,8 @@ fun normalizarDatos(crudo: JsonElement?): DatosAuditivos {
     }
     return DatosAuditivos(
         anamnesis = Anamnesis(an.lista("motivos"), lado((an?.get("lado") as? JsonPrimitive)?.content), an.s("tiempo", 120),
-            an.b3("ruido"), an.b3("familiares"), an.b3("audifonosPrevios"), an.s("notas", 2000)),
+            an.b3("ruido"), an.b3("familiares"), an.b3("audifonosPrevios"), an.s("notas", 2000),
+            mejorOido = mejor((an?.get("mejorOido") as? JsonPrimitive)?.content)),
         otoscopia = Otoscopia(oto(Oido.OD), oto(Oido.OI), ot.b3("apto"), ot.s("indicacion", 500)),
         audiometria = mapOf(Oido.OD to aud(Oido.OD), Oido.OI to aud(Oido.OI)),
         logo = mapOf(Oido.OD to log(Oido.OD), Oido.OI to log(Oido.OI)),
@@ -138,9 +154,11 @@ private fun JsonObjectBuilderPut(b: kotlinx.serialization.json.JsonObjectBuilder
 }
 
 fun datosAJson(d: DatosAuditivos): JsonObject = buildJsonObject {
+    put("version", VERSION_DATOS_AUDITIVOS)
     put("anamnesis", buildJsonObject {
         put("motivos", buildJsonArray { d.anamnesis.motivos.forEach { add(JsonPrimitive(it)) } })
         put("lado", d.anamnesis.lado?.let(::JsonPrimitive) ?: JsonNull)
+        put("mejorOido", d.anamnesis.mejorOido?.let(::JsonPrimitive) ?: JsonNull)
         put("tiempo", d.anamnesis.tiempo)
         JsonObjectBuilderPut(this, "ruido", d.anamnesis.ruido)
         JsonObjectBuilderPut(this, "familiares", d.anamnesis.familiares)
@@ -158,8 +176,8 @@ fun datosAJson(d: DatosAuditivos): JsonObject = buildJsonObject {
     put("audiometria", buildJsonObject {
         Oido.entries.forEach { o ->
             val a = d.aud(o)
-            fun cj(c: Curva) = buildJsonObject { c.forEach { (f, u) -> put(f.toString(), buildJsonObject { put("db", u.db); if (u.nr) put("nr", true) }) } }
-            put(o.clave, buildJsonObject { put("aerea", cj(a.aerea)); put("osea", cj(a.osea)) })
+            fun cj(c: Curva) = buildJsonObject { c.forEach { (f, u) -> put(f.toString(), buildJsonObject { put("db", u.db); if (u.nr) put("nr", true); if (u.enm) put("enm", true) }) } }
+            put(o.clave, buildJsonObject { put("aerea", cj(a.aerea)); put("osea", cj(a.osea)); put("ucl", cj(a.ucl)) })
         }
     })
     put("logo", buildJsonObject {
@@ -252,7 +270,7 @@ fun sugiereAudifonos(d: DatosAuditivos): Boolean = Oido.entries.any { o ->
 fun hallazgosQueImpiden(d: DatosAuditivos): List<String> =
     Oido.entries.flatMap { d.otoscopia.de(it).hallazgos.filter { h -> h in HALLAZGOS_QUE_IMPIDEN } }.distinct()
 
-fun hayAudiometria(d: DatosAuditivos): Boolean = Oido.entries.any { d.aud(it).aerea.isNotEmpty() || d.aud(it).osea.isNotEmpty() }
+fun hayAudiometria(d: DatosAuditivos): Boolean = Oido.entries.any { d.aud(it).aerea.isNotEmpty() || d.aud(it).osea.isNotEmpty() || d.aud(it).ucl.isNotEmpty() }
 
 enum class PasoAuditivo(val titulo: String) { ANAMNESIS("Anamnesis"), OTOSCOPIA("Videotoscopia"), AUDIOMETRIA("Audiometría"), CONCLUSION("Conclusión"), AUDIFONOS("Audífonos") }
 
@@ -330,3 +348,7 @@ fun esAudiologia(nombre: String?): Boolean =
     Regex("audiolog|audiometr|audifon|auditiv").containsMatchIn(
         nombre.orEmpty().lowercase().replace('í', 'i').replace('ó', 'o').replace('á', 'a').replace('é', 'e').replace('ú', 'u'),
     )
+
+
+/** Por qué oído empezar la audiometría: el mejor según el paciente (null = no lo dijo o igual). */
+fun oidoParaEmpezar(d: DatosAuditivos): Oido? = when (d.anamnesis.mejorOido) { "derecho" -> Oido.OD; "izquierdo" -> Oido.OI; else -> null }

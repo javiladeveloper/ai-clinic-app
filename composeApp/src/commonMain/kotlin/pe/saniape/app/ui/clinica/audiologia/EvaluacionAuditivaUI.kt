@@ -129,6 +129,7 @@ fun EditorAuditivo(
     var paso by remember { mutableStateOf(PasoAuditivo.ANAMNESIS) }
     var via by remember { mutableStateOf(ViaAudiometria.AEREA) }
     var nr by remember { mutableStateOf(false) }
+    var enm by remember { mutableStateOf(false) }
     var guardando by remember { mutableStateOf(false) }
     var sucio by remember { mutableStateOf(false) }
     var recomendando by remember { mutableStateOf(false) }
@@ -182,6 +183,13 @@ fun EditorAuditivo(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LADOS.forEach { (v, t) -> Chip(t, d.anamnesis.lado == v) { cambiar(d.copy(anamnesis = d.anamnesis.copy(lado = if (d.anamnesis.lado == v) null else v))) } }
                 }
+                // Mejor oído según el paciente (01/12/2026): por ahí se empieza la audiometría.
+                Etq("Mejor oído (según el paciente)")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pe.saniape.app.data.staff.MEJORES_OIDO.forEach { (v, t) ->
+                        Chip(t, d.anamnesis.mejorOido == v) { cambiar(d.copy(anamnesis = d.anamnesis.copy(mejorOido = if (d.anamnesis.mejorOido == v) null else v))) }
+                    }
+                }
                 Etq("¿Desde cuándo?")
                 Campo(d.anamnesis.tiempo, "Ej. 2 años, progresivo") { cambiar(d.copy(anamnesis = d.anamnesis.copy(tiempo = it.take(120)))) }
                 Spacer(Modifier.height(6.dp))
@@ -220,20 +228,43 @@ fun EditorAuditivo(
                 }
             }
             PasoAuditivo.AUDIOMETRIA -> {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                val empezar = pe.saniape.app.data.staff.oidoParaEmpezar(d)
+                pe.saniape.app.data.staff.nombreMejorOido(d.anamnesis.mejorOido)?.let { mejor ->
+                    Text(
+                        "👂 Mejor oído según el paciente: $mejor" + (if (empezar != null) " — empieza por este oído" else ""),
+                        color = c.navy, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(c.navy.copy(alpha = 0.08f)).padding(10.dp),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
                     Text("Estoy marcando: ", color = c.textoSuave, fontSize = 13.sp)
                     Chip("Vía aérea", via == ViaAudiometria.AEREA) { via = ViaAudiometria.AEREA }
                     Spacer(Modifier.width(6.dp))
                     Chip("Vía ósea", via == ViaAudiometria.OSEA) { via = ViaAudiometria.OSEA }
+                    Spacer(Modifier.width(6.dp))
+                    Chip("Molestia (UCL)", via == ViaAudiometria.UCL) { via = ViaAudiometria.UCL }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { nr = !nr }) {
-                    Checkbox(nr, { nr = it }, colors = CheckboxDefaults.colors(checkedColor = c.navy))
-                    Text("No respondió (↓)", color = c.texto, fontSize = 13.sp)
+                val esUcl = via == ViaAudiometria.UCL
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !esUcl) { nr = !nr }) {
+                        Checkbox(nr && !esUcl, { nr = it }, enabled = !esUcl, colors = CheckboxDefaults.colors(checkedColor = c.navy))
+                        Text("No respondió (↓)", color = c.texto, fontSize = 13.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !esUcl) { enm = !enm }) {
+                        Checkbox(enm && !esUcl, { enm = it }, enabled = !esUcl, colors = CheckboxDefaults.colors(checkedColor = c.navy))
+                        Text("Enmascarado", color = c.texto, fontSize = 13.sp)
+                    }
                 }
-                Text("Toca la cuadrícula en la frecuencia y el nivel del umbral. Tocar el mismo punto lo quita.", color = c.textoSuave, fontSize = 12.sp)
+                Text(
+                    "Toca la cuadrícula en la frecuencia y el nivel del umbral. Tocar el mismo punto lo quita." +
+                        (if (esUcl) " Molestia (UCL): el nivel desde el que el sonido le resulta incómodo (se marca con U)." else if (enm) " Con enmascaramiento: aérea △ / □, ósea [ / ]." else ""),
+                    color = c.textoSuave, fontSize = 12.sp,
+                )
                 Oido.entries.forEach { o ->
                     Spacer(Modifier.height(10.dp))
-                    Audiograma(o, d.aud(o), via, nr, onChange = { v: AudiometriaOido -> cambiar(d.copy(audiometria = d.audiometria + (o to v))) })
+                    if (empezar == o) Text("👂 Empieza por aquí (mejor oído)", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Audiograma(o, d.aud(o), via, nr, enmascarado = enm, onChange = { v: AudiometriaOido -> cambiar(d.copy(audiometria = d.audiometria + (o to v))) })
                     Text(fraseOido(d, o), color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                     Text("Borrar este oído", color = c.error, fontSize = 12.sp,
                         modifier = Modifier.clickable { cambiar(d.copy(audiometria = d.audiometria + (o to AudiometriaOido()))) }.padding(vertical = 4.dp))
@@ -424,14 +455,22 @@ private fun svgAudiograma(o: Oido, a: AudiometriaOido): String {
     fa.forEach { f -> sb.append("<line x1='${x(f)}' x2='${x(f)}' y1='$arr' y2='${h - aba}' stroke='#dde1f0' stroke-width='0.7'/><text x='${x(f)}' y='${arr - 9}' font-size='9.5' text-anchor='middle' fill='#6b7280'>${if (f >= 1000) "${f / 1000}k" else "$f"}</text>") }
     val pts = fa.mapNotNull { f -> a.aerea[f]?.takeIf { !it.nr }?.let { "${x(f)},${y(it.db)}" } }
     if (pts.size > 1) sb.append("<polyline points='${pts.joinToString(" ")}' fill='none' stroke='$color' stroke-width='1.8'/>")
+    a.ucl.forEach { (f, u) ->
+        val cx = x(f); val cy = y(u.db)
+        sb.append("<path d='M${cx - 5},${cy - 6} v6 a5,5 0 0 0 10,0 v-6' stroke='$color' stroke-width='2' fill='none'/>")
+    }
     a.osea.forEach { (f, u) ->
         val cx = x(f); val cy = y(u.db)
-        val d = if (o == Oido.OD) "M${cx - 4},${cy - 6} l-6,6 l6,6" else "M${cx + 4},${cy - 6} l6,6 l-6,6"
+        val d = if (u.enm) (if (o == Oido.OD) "M${cx - 5},${cy - 7} h-5 v14 h5" else "M${cx + 5},${cy - 7} h5 v14 h-5")
+            else if (o == Oido.OD) "M${cx - 4},${cy - 6} l-6,6 l6,6" else "M${cx + 4},${cy - 6} l6,6 l-6,6"
         sb.append("<path d='$d' stroke='$color' stroke-width='2' fill='none'/>")
     }
     a.aerea.forEach { (f, u) ->
         val cx = x(f); val cy = y(u.db)
-        if (o == Oido.OD) sb.append("<circle cx='$cx' cy='$cy' r='5.5' fill='#fff' stroke='$color' stroke-width='2'/>")
+        if (u.enm) {
+            if (o == Oido.OD) sb.append("<path d='M$cx,${cy - 6.5f} L${cx + 6.5f},${cy + 5} L${cx - 6.5f},${cy + 5} Z' fill='#fff' stroke='$color' stroke-width='2'/>")
+            else sb.append("<rect x='${cx - 5.5f}' y='${cy - 5.5f}' width='11' height='11' fill='#fff' stroke='$color' stroke-width='2'/>")
+        } else if (o == Oido.OD) sb.append("<circle cx='$cx' cy='$cy' r='5.5' fill='#fff' stroke='$color' stroke-width='2'/>")
         else sb.append("<path d='M${cx - 5},${cy - 5} l10,10 M${cx + 5},${cy - 5} l-10,10' stroke='$color' stroke-width='2.2'/>")
     }
     return sb.append("</svg>").toString()
@@ -449,6 +488,7 @@ fun htmlInforme(d: DatosAuditivos, paciente: String, fecha: String): String {
     sb.append("<h2>Anamnesis</h2>")
     sb.append(fila("Motivo", an.motivos.joinToString(", ")))
     sb.append(fila("Oído afectado", an.lado.orEmpty()))
+    sb.append(fila("Mejor oído (según el paciente)", pe.saniape.app.data.staff.nombreMejorOido(an.mejorOido)?.lowercase().orEmpty()))
     sb.append(fila("Tiempo de evolución", an.tiempo))
     sb.append(fila("Antecedentes", listOfNotNull("exposición a ruido".takeIf { an.ruido == true }, "familiares con sordera".takeIf { an.familiares == true },
         "usó audífonos".takeIf { an.audifonosPrevios == true }, an.notas.takeIf { it.isNotBlank() }).joinToString(", ")))
@@ -459,6 +499,13 @@ fun htmlInforme(d: DatosAuditivos, paciente: String, fecha: String): String {
         sb.append("<h2>Audiometría tonal</h2><div class='g'>")
         Oido.entries.forEach { o -> sb.append("<div><div style='font-weight:bold;color:${if (o == Oido.OD) "#dc2626" else "#2563eb"}'>${o.nombre}</div>${svgAudiograma(o, d.aud(o))}</div>") }
         sb.append("</div>")
+        if (Oido.entries.any { d.aud(it).ucl.isNotEmpty() }) {
+            sb.append("<h2>Umbrales de molestia (UCL)</h2>")
+            Oido.entries.forEach { o ->
+                sb.append(fila(o.nombre, d.aud(o).ucl.entries.sortedBy { it.key }
+                    .joinToString(" · ") { (f, u) -> "${if (f >= 1000) "${f / 1000} kHz" else "$f Hz"}: ${u.db} dB" }))
+            }
+        }
         val hayLogo = Oido.entries.any { d.log(it) != Logo() }
         if (hayLogo) {
             sb.append("<h2>Logoaudiometría</h2>")

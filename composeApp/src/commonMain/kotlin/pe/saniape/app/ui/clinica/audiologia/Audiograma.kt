@@ -44,7 +44,8 @@ import pe.saniape.app.ui.theme.Sania
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class ViaAudiometria { AEREA, OSEA }
+/** Qué se marca: vía aérea, vía ósea o molestia (UCL, 01/12/2026). */
+enum class ViaAudiometria { AEREA, OSEA, UCL }
 
 // El lienzo en las MISMAS unidades que el SVG de la web (340 × 372): mismo dibujo y mismos toques.
 private const val W = 340f
@@ -66,16 +67,21 @@ private val FRANJAS = listOf(20 to "Normal", 35 to "Leve", 50 to "Moderada", 65 
 private fun etiquetaHz(f: Int) = if (f >= 1000) "${f / 1000}k" else "$f"
 
 /** El toque (en unidades del lienzo) → la curva nueva, o null si cae fuera de la cuadrícula. Pura. */
-fun tocarAudiograma(valor: AudiometriaOido, via: ViaAudiometria, sinRespuesta: Boolean, px: Float, py: Float): AudiometriaOido? {
+fun tocarAudiograma(
+    valor: AudiometriaOido, via: ViaAudiometria, sinRespuesta: Boolean, px: Float, py: Float, enmascarado: Boolean = false,
+): AudiometriaOido? {
     if (px < IZQ || px > W - DER || py < ARR - 6 || py > H - ABA + 6) return null
     val fs = if (via == ViaAudiometria.OSEA) FRECUENCIAS_OSEA else FRECUENCIAS_AEREA
     val f = fs.minBy { abs(xDe(it) - px) }
     val crudo = DB_MIN + ((py - ARR) / ALTO) * (DB_MAX - DB_MIN)
     val db = ((crudo / DB_PASO).roundToInt() * DB_PASO).coerceIn(DB_MIN, DB_MAX)
-    val actual: Curva = if (via == ViaAudiometria.OSEA) valor.osea else valor.aerea
+    val actual: Curva = when (via) { ViaAudiometria.OSEA -> valor.osea; ViaAudiometria.UCL -> valor.ucl; else -> valor.aerea }
+    // La molestia (UCL) es solo un nivel: sin «no respondió» ni enmascarado.
+    val nr = via != ViaAudiometria.UCL && sinRespuesta
+    val enm = via != ViaAudiometria.UCL && enmascarado
     val previo = actual[f]
-    val nueva = if (previo != null && previo.db == db && previo.nr == sinRespuesta) actual - f else actual + (f to Umbral(db, sinRespuesta))
-    return if (via == ViaAudiometria.OSEA) valor.copy(osea = nueva) else valor.copy(aerea = nueva)
+    val nueva = if (previo != null && previo.db == db && previo.nr == nr && previo.enm == enm) actual - f else actual + (f to Umbral(db, nr, enm))
+    return when (via) { ViaAudiometria.OSEA -> valor.copy(osea = nueva); ViaAudiometria.UCL -> valor.copy(ucl = nueva); else -> valor.copy(aerea = nueva) }
 }
 
 /**
@@ -89,6 +95,8 @@ fun Audiograma(
     valor: AudiometriaOido,
     via: ViaAudiometria = ViaAudiometria.AEREA,
     sinRespuesta: Boolean = false,
+    /** El siguiente toque se marca como medido con enmascaramiento. */
+    enmascarado: Boolean = false,
     onChange: ((AudiometriaOido) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -98,13 +106,15 @@ fun Audiograma(
     val valorActual by rememberUpdatedState(valor)
     val viaActual by rememberUpdatedState(via)
     val nrActual by rememberUpdatedState(sinRespuesta)
+    val enmActual by rememberUpdatedState(enmascarado)
     val alCambiar by rememberUpdatedState(onChange)
     val suave = c.textoSuave
     val linea = c.borde
     Column(modifier.widthIn(max = 380.dp)) {
         Row(Modifier.padding(bottom = 4.dp)) {
             Text(oido.nombre, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(if (oido == Oido.OD) "  O aérea · < ósea" else "  X aérea · > ósea", color = c.textoSuave, fontSize = 11.sp)
+            Text(if (oido == Oido.OD) "  O aérea · △ enmasc. · < ósea · [ ósea enmasc. · U molestia" else "  X aérea · □ enmasc. · > ósea · ] ósea enmasc. · U molestia",
+                color = c.textoSuave, fontSize = 11.sp)
         }
         Canvas(
             Modifier.fillMaxWidth().aspectRatio(W / H).clip(RoundedCornerShape(12.dp)).border(1.dp, c.borde, RoundedCornerShape(12.dp))
@@ -112,7 +122,7 @@ fun Audiograma(
                     if (onChange != null) Modifier.pointerInput(Unit) {
                         detectTapGestures { p ->
                             val e = size.width / W
-                            tocarAudiograma(valorActual, viaActual, nrActual, p.x / e, p.y / e)?.let { alCambiar?.invoke(it) }
+                            tocarAudiograma(valorActual, viaActual, nrActual, p.x / e, p.y / e, enmActual)?.let { alCambiar?.invoke(it) }
                         }
                     } else Modifier,
                 ),
@@ -157,11 +167,26 @@ fun Audiograma(
                 drawLine(color, P(cx + s * 7, cy + 16), P(cx + s * 7 - s * 5, cy + 16), strokeWidth = 1.6f * e)
                 drawLine(color, P(cx + s * 7, cy + 16), P(cx + s * 7, cy + 11), strokeWidth = 1.6f * e)
             }
+            // Molestia (UCL): «U» en el nivel, sin unir.
+            valor.ucl.forEach { (f, u) ->
+                if (f !in FRECUENCIAS_AEREA) return@forEach
+                val cx = xDe(f); val cy = yDe(u.db)
+                val p = Path().apply {
+                    moveTo((cx - 5) * e, (cy - 6) * e); lineTo((cx - 5) * e, cy * e)
+                    arcTo(androidx.compose.ui.geometry.Rect((cx - 5) * e, (cy - 5) * e, (cx + 5) * e, (cy + 5) * e), 180f, -180f, false)
+                    lineTo((cx + 5) * e, (cy - 6) * e)
+                }
+                drawPath(p, color, style = Stroke(2f * e))
+            }
             valor.osea.forEach { (f, u) ->
                 if (f !in FRECUENCIAS_OSEA) return@forEach
                 val cx = xDe(f); val cy = yDe(u.db)
+                // < / > ; enmascarada [ (derecho) / ] (izquierdo).
                 val p = Path().apply {
-                    if (oido == Oido.OD) { moveTo((cx - 4) * e, (cy - 6) * e); lineTo((cx - 10) * e, cy * e); lineTo((cx - 4) * e, (cy + 6) * e) }
+                    if (u.enm) {
+                        if (oido == Oido.OD) { moveTo((cx - 5) * e, (cy - 7) * e); lineTo((cx - 10) * e, (cy - 7) * e); lineTo((cx - 10) * e, (cy + 7) * e); lineTo((cx - 5) * e, (cy + 7) * e) }
+                        else { moveTo((cx + 5) * e, (cy - 7) * e); lineTo((cx + 10) * e, (cy - 7) * e); lineTo((cx + 10) * e, (cy + 7) * e); lineTo((cx + 5) * e, (cy + 7) * e) }
+                    } else if (oido == Oido.OD) { moveTo((cx - 4) * e, (cy - 6) * e); lineTo((cx - 10) * e, cy * e); lineTo((cx - 4) * e, (cy + 6) * e) }
                     else { moveTo((cx + 4) * e, (cy - 6) * e); lineTo((cx + 10) * e, cy * e); lineTo((cx + 4) * e, (cy + 6) * e) }
                 }
                 drawPath(p, color, style = Stroke(2f * e))
@@ -170,7 +195,16 @@ fun Audiograma(
             valor.aerea.forEach { (f, u) ->
                 if (f !in FRECUENCIAS_AEREA) return@forEach
                 val cx = xDe(f); val cy = yDe(u.db)
-                if (oido == Oido.OD) {
+                if (u.enm) {
+                    // Enmascarada: △ (derecho) · □ (izquierdo).
+                    if (oido == Oido.OD) {
+                        val t = Path().apply { moveTo(cx * e, (cy - 6.5f) * e); lineTo((cx + 6.5f) * e, (cy + 5) * e); lineTo((cx - 6.5f) * e, (cy + 5) * e); close() }
+                        drawPath(t, Color.White); drawPath(t, color, style = Stroke(2f * e))
+                    } else {
+                        drawRect(Color.White, P(cx - 5.5f, cy - 5.5f), Size(11f * e, 11f * e))
+                        drawRect(color, P(cx - 5.5f, cy - 5.5f), Size(11f * e, 11f * e), style = Stroke(2f * e))
+                    }
+                } else if (oido == Oido.OD) {
                     drawCircle(Color.White, 5.5f * e, P(cx, cy))
                     drawCircle(color, 5.5f * e, P(cx, cy), style = Stroke(2f * e))
                 } else {
