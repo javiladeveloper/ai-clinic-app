@@ -1,0 +1,4 @@
+Crear un tratamiento es más corto y la campanita «Llegó» la decides tú.
+---
+• 🩺 Nuevo tratamiento, desde la ficha o desde Nueva cita, abre solo con lo esencial: servicio, cobro, precio, profesional y diagnóstico. Lo demás, en «Más opciones →».
+• 🔔 La campanita «Llegó» ya no depende del triaje, y puedes apagarla en Ajustes → Módulos clínicos si tu clínica no la usa.

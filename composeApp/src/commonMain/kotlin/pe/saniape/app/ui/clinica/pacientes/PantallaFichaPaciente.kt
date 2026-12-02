@@ -2018,6 +2018,8 @@ private fun PantallaFichaPacienteContenido(
             miTerapeutaId = ctx.profesionalFijo, terapeutaInicialId = ctx.miTerapeutaId,
             diagnosticoPrevio = renovar?.diagnostico ?: paciente.diagnostico,
             renovacion = renovar,
+            // Crear = la hoja única (lo esencial + «Más opciones →»); renovar, completo.
+            compacto = renovar == null,
             onCancelar = { creandoTratamiento = false; renovarDesde = null },
             // 🧾 "Arma un presupuesto": a la pestaña 🧾 con el editor nuevo abierto.
             onArmarPresupuesto = if (renovar == null && pe.saniape.app.data.staff.puedeArmarPresupuesto { ctx.puede(it) } &&

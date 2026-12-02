@@ -217,8 +217,18 @@ fun ModalCrearTratamiento(
     presupuestoBloqueado: Boolean = false,
     /** Desde «Nueva cita»: la cita, para crear y agendar en un toque (ver [CitaEnUnPaso]). */
     citaEnUnPaso: CitaEnUnPaso? = null,
+    /**
+     * HOJA ÚNICA (02/12/2026, Jonathan: «ese formulario viejo ya no debe aparecer,
+     * puede confundir»; gemelo de la hoja compacta de la web). Abre solo con lo
+     * esencial: servicio, cobro, precio, profesional, diagnóstico y «¿Nació de…?».
+     * Plantilla, fecha de inicio, primera sesión y varios servicios quedan tras
+     * «Más opciones →», que muestra el resto SIN perder lo escrito. Nada
+     * obligatorio se esconde: dental abre completo.
+     */
+    compacto: Boolean = false,
 ) {
     val unPaso = citaEnUnPaso
+    var completo by remember { mutableStateOf(!compacto) }
     val moneda = pe.saniape.app.ui.monedaUI()
     val c = Sania.colors
     // Sin 'historia_clinica' se crea el plan (servicio, profesional, precio) sin ver
@@ -611,6 +621,8 @@ fun ModalCrearTratamiento(
     val mapaDentalCtx = pe.saniape.app.data.staff.StaffContextoRepo.actual?.mapaDental ?: pe.saniape.app.data.staff.MapaDental()
     val espCtxId = proc?.especialidadId ?: especialidad?.id
     val dentalCtx = mapaDentalCtx.solo || (espCtxId != null && espCtxId in mapaDentalCtx.ids)
+    // Lo dental tiene sus pasos (piezas): ahí la hoja abre completa, como la web.
+    LaunchedEffect(dentalCtx) { if (dentalCtx) completo = true }
     val puedeCrear = proc != null && !faltaPrecioPaquete && !faltaPrecioMoneda && (!esUnidades ||
         pe.saniape.app.data.staff.puedeCrearPorUnidades(precioUnitario))
 
@@ -807,7 +819,7 @@ fun ModalCrearTratamiento(
                         plantillas, procsPermitidos,
                         apagadosEnSede = serviciosSede.filterValues { !it.second }.keys,
                     )
-                    if (ofrecibles.isNotEmpty()) {
+                    if (completo && ofrecibles.isNotEmpty()) {
                         Etq("⚡ Usar plantilla (opcional)")
                         SelectorLista(listOf<PlantillaRef?>(null) + ofrecibles, plantilla,
                             { it?.nombre ?: "Sin plantilla — armar manualmente" }, "Armar manualmente…") { pl ->
@@ -1054,7 +1066,7 @@ fun ModalCrearTratamiento(
                         Text("El servicio se registra al realizarse (paso “Por hacer”).",
                             color = c.textoSuave, fontSize = 10.sp)
                     }
-                    if (ofreceOtros) {
+                    if (ofreceOtros && completo) {
                         Spacer(Modifier.height(12.dp))
                         FilaOtrosServicios(
                             filas = otrosServicios, onFilas = { otrosServicios = it },
@@ -1179,7 +1191,7 @@ fun ModalCrearTratamiento(
 
                 // Fecha de inicio (no aplica a unidades — igual que la web, donde el
                 // protocolo de controles la gobierna).
-                if (proc != null && !esUnidades) {
+                if (completo && proc != null && !esUnidades) {
                     Spacer(Modifier.height(12.dp))
                     Tarjeta(titulo = "Fecha de inicio", icono = "📅") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1221,7 +1233,7 @@ fun ModalCrearTratamiento(
                     Spacer(Modifier.height(8.dp))
                     Text("$nombreCita es la cita que estás agendando: al crear, queda elegido en ella.",
                         color = c.textoSuave, fontSize = 11.sp)
-                } else if (usaSesiones) {
+                } else if (usaSesiones && completo) {
                     Spacer(Modifier.height(12.dp))
                     Tarjeta(titulo = "Primera sesión", icono = "📅") {
                         Row(Modifier.fillMaxWidth().clickable { conPrimera = !conPrimera },
@@ -1252,6 +1264,18 @@ fun ModalCrearTratamiento(
                                 color = c.textoSuave, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
+                }
+                // Hoja única: lo demás, a un toque (sin perder lo escrito).
+                if (!completo) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Más opciones (plantilla, fecha de inicio" +
+                            (if (unPaso == null && usaSesiones) ", primera sesión" else "") +
+                            (if (ofreceOtros) ", varios servicios" else "") + ") →",
+                        color = c.navy, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp))
+                            .clickable { completo = true }.padding(vertical = 8.dp, horizontal = 4.dp),
+                    )
                 }
             }
 

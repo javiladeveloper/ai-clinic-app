@@ -1191,6 +1191,8 @@ fun PantallaCrearCita(
             terapeutaInicialId = terapeuta?.id,
             especialidadInicialId = especialidad?.id ?: terapeuta?.especialidadIds?.singleOrNull(),
             desdeCita = true,
+            // Hoja única (02/12/2026): lo esencial; plantilla y varios servicios tras «Más opciones →».
+            compacto = true,
             // El tratamiento empieza el día de la cita (OMER, 24/10/2026: antes caía en hoy).
             fechaInicioInicial = fecha,
             // Mientras se crea y agenda en un toque, no se cierra a medias.
