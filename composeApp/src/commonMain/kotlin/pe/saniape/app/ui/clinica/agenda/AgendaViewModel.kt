@@ -647,7 +647,7 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
      * profesional (notificacionesFlujo) o sala en uso hoy. Si no, a «⋯ Más».
      */
     val llegoALaVista: Boolean
-        get() = pe.saniape.app.data.staff.llegoALaVista(ctx.can("notificacionesFlujo"), usaSalaHoy)
+        get() = pe.saniape.app.data.staff.llegoALaVista(ctx.can("notificacionesFlujo"), usaSalaHoy, ctx.modulosClinicos.campanitaLlego)
 
     fun gruposSala(ahora: kotlinx.datetime.Instant): List<pe.saniape.app.data.staff.GrupoSala> {
         val delDia = citasSala

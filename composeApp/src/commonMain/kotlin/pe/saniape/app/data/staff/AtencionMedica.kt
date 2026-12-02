@@ -106,6 +106,12 @@ data class ModulosClinicos(
      * (ver documentosMedicosActivos en InformesMedicos.kt).
      */
     val documentosMedicos: Boolean? = null,
+    /**
+     * Campanita «🔔 Llegó» en la agenda (Módulos clínicos, 02/12/2026): ya no
+     * depende del triaje; la clínica la puede apagar. Con triaje va siempre.
+     * Backend sin el campo → true (como antes).
+     */
+    val campanitaLlego: Boolean = true,
 ) {
     /**
      * ¿La agenda de hoy lleva sala de espera? Como /citas web: con el triaje de

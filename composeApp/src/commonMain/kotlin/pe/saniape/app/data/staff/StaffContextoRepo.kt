@@ -105,6 +105,7 @@ object StaffContextoRepo {
             mapaMedico = if (flujoMedico) MapaClinico(ids("especialidadesMedicas"), o.bool("soloMedico")) else MapaClinico(),
             mapaReceta = if (recetas) MapaClinico(ids("especialidadesReceta"), o.bool("soloReceta")) else MapaClinico(),
             documentosMedicos = o.boolOrNull("documentosMedicos"),
+            campanitaLlego = o.boolOrNull("campanitaLlego") ?: true,
         )
     }
 

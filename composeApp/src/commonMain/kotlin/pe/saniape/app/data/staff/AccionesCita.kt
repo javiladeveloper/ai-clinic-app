@@ -391,6 +391,12 @@ fun planAccionesCita(e: EntradaAccionesCita): PlanAccionesCita {
             // siempre (→ Evaluación, Se realizó en esta visita) no se mueve. En la
             // sesión queda a la vista, como la web; si no, en «⋯ Más».
             de(AccionTarjeta.Llego)?.takeIf { e.llegoSimple && e.llegoALaVista && e.sala == null },
+            // Sala médica SIN triaje (GLAUCOMA 02/12/2026: apagó el triaje y se quedó
+            // sin campanita): «🔔 Llegó» ya no depende del triaje; a la vista con
+            // llegoALaVista, igual que el de sin sala. Gemelo de `campanitaEnFila`.
+            de(AccionTarjeta.Llego)?.takeIf {
+                e.llegoALaVista && e.sala?.etapa == EtapaLlegada.POR_LLEGAR && !e.sala.clinicaConTriaje
+            },
         )
         e.estado == "Completada" -> listOf(
             de(AccionTarjeta.Ampliar).takeIf { primaria?.accion == AccionTarjeta.DarAlta },

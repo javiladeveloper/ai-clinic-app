@@ -365,9 +365,11 @@ fun sigueVisibleEnInicio(colaActiva: Boolean, citasHoy: List<ConMomentosSala>, h
  * ¿«🔔 Llegó» sin sala médica va a la vista en la tarjeta? (`llegoALaVista` de
  * lib/acciones-cita.ts): la clínica tiene el aviso al profesional (plan con
  * `notificacionesFlujo`) o ya usa la sala hoy ([usaSalaHoy]). Si no, va a
- * «⋯ Más» y Reprogramar conserva su lugar.
+ * «⋯ Más» y Reprogramar conserva su lugar. La clínica que apagó la campanita
+ * en Módulos clínicos ([campanita] = false, 02/12/2026) la tiene en «⋯ Más».
  */
-fun llegoALaVista(notificacionesFlujo: Boolean, usaSala: Boolean): Boolean = notificacionesFlujo || usaSala
+fun llegoALaVista(notificacionesFlujo: Boolean, usaSala: Boolean, campanita: Boolean = true): Boolean =
+    (notificacionesFlujo || usaSala) && campanita
 
 /**
  * ¿El «Sigue» del Inicio ofrece «▶ Pasar»? (`pasarEnInicio` de

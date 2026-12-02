@@ -250,6 +250,8 @@ internal fun SeccionModulos(d: JsonObject, onVolver: () -> Unit, onCambio: () ->
     var flujoMedico by remember { mutableStateOf(m.b("flujoMedico")) }
     var triaje by remember { mutableStateOf(m.b("triaje")) }
     var recetas by remember { mutableStateOf(m.b("recetas")) }
+    // Campanita «🔔 Llegó» (02/12/2026): independiente del triaje; sin la clave → encendida.
+    var campanita by remember { mutableStateOf(m.bn("campanitaLlego") ?: true) }
     var campos by remember { mutableStateOf(m.textos("camposTriaje").toSet()) }
     var indicaciones by remember { mutableStateOf(d.o("config")?.t("indicacionesFijas") ?: "") }
     var indicacionesGuardadas by remember { mutableStateOf(indicaciones) }
@@ -302,6 +304,14 @@ internal fun SeccionModulos(d: JsonObject, onVolver: () -> Unit, onCambio: () ->
                     }
                 }
             }
+        }
+        Tarjeta {
+            // Con el triaje encendido es su primer paso: siempre está (como la web).
+            FilaInterruptor("Campanita «🔔 Llegó» en la agenda",
+                if (triaje) "Marca que el paciente llegó y lo pasa a la sala de espera (y avisa a su profesional). Con el triaje encendido siempre está: es su primer paso."
+                else "Marca que el paciente llegó y lo pasa a la sala de espera (y avisa a su profesional). Apágala si en tu clínica no la usan: la acción sigue en el menú «⋯» de la cita.",
+                triaje || campanita, habilitado = esAdmin && ocupado == null && !triaje) { modulo("campanitaLlego", it) { v -> campanita = v } }
+            if (!triaje) Ayuda(if (elegidos.bn("campanitaLlego") == null) "Predeterminado: encendido." else "Elegido por la clínica (lo predeterminado es encendido).")
         }
         Tarjeta {
             FilaInterruptor("Emitir recetas",

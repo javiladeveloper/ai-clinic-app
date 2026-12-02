@@ -149,6 +149,41 @@ class AccionesCitaTest {
         assertTrue(AccionTarjeta.Llego in p.menuDe(GrupoAccion.ATENCION))
     }
 
+    // ── GLAUCOMA (02/12/2026): apagó el triaje y se quedó sin campanita. Ya no dependen ──
+
+    @Test
+    fun glaucomaSinTriajeConCampanitaALaVistaLlegoEsLaSecundaria() {
+        val p = planAccionesCita(EntradaAccionesCita(
+            estado = "Confirmada", tipo = "Consulta", llegoALaVista = true,
+            sala = SalaAcciones(EtapaLlegada.POR_LLEGAR, triajeOn = false, medica = true, clinicaConTriaje = false),
+        ))
+        assertEquals(AccionTarjeta.Atender, p.primaria?.accion)
+        assertEquals(AccionTarjeta.Llego, p.secundaria?.accion)
+    }
+
+    @Test
+    fun campanitaApagadaPorLaClinicaVuelveAlMenu() {
+        // La pantalla pasa llegoALaVista = false cuando modulosClinicos.campanitaLlego = false.
+        assertTrue(!llegoALaVista(notificacionesFlujo = true, usaSala = true, campanita = false))
+        assertTrue(llegoALaVista(notificacionesFlujo = true, usaSala = false))
+        val p = planAccionesCita(EntradaAccionesCita(
+            estado = "Confirmada", tipo = "Consulta",
+            llegoALaVista = llegoALaVista(notificacionesFlujo = true, usaSala = true, campanita = false),
+            sala = SalaAcciones(EtapaLlegada.POR_LLEGAR, triajeOn = false, medica = true, clinicaConTriaje = false),
+        ))
+        assertNull(p.secundaria)
+        assertTrue(AccionTarjeta.Llego in p.menuDe(GrupoAccion.ATENCION))
+    }
+
+    @Test
+    fun conTriajeLaCampanitaSigueDePrincipalAunqueEsteApagada() {
+        val p = planAccionesCita(EntradaAccionesCita(
+            estado = "Confirmada", tipo = "Consulta", llegoALaVista = false,
+            sala = SalaAcciones(EtapaLlegada.POR_LLEGAR, triajeOn = true, medica = true, clinicaConTriaje = true),
+        ))
+        assertEquals(AccionTarjeta.Llego, p.primaria?.accion)
+    }
+
     @Test
     fun daluSinSalaDeEsperaNoCambiaNada() {
         // DALU: sin triaje ni flujo médico la tarjeta no lleva sala (null): ni rastro de Llegó.
@@ -376,13 +411,14 @@ class AccionesCitaTest {
         // A la vista sin la bandera de la cita (otro día, ya llegó): nada.
         val sinLlego = planAccionesCita(EntradaAccionesCita(estado = "Confirmada", tipo = "Sesión", llegoALaVista = true))
         assertTrue((sinLlego.visibles + sinLlego.enMenu).none { it.accion == AccionTarjeta.Llego })
-        // Con sala médica manda su flujo (el Llegó de la sala médica), nunca el simple.
+        // Con sala médica manda su flujo (el Llegó de la sala médica), nunca el simple; y
+        // desde el 02/12/2026 (GLAUCOMA) ese Llegó sin triaje también va a la vista.
         val medica = planAccionesCita(EntradaAccionesCita(
             estado = "Confirmada", tipo = "Consulta", llegoSimple = true, llegoALaVista = true,
             sala = SalaAcciones(EtapaLlegada.POR_LLEGAR, triajeOn = false, medica = true),
         ))
         assertEquals(1, (medica.visibles + medica.enMenu).count { it.accion == AccionTarjeta.Llego })
-        assertTrue(medica.visibles.none { it.accion == AccionTarjeta.Llego })
+        assertEquals(AccionTarjeta.Llego, medica.secundaria?.accion)
     }
 
     /**
