@@ -1,0 +1,5 @@
+Recordatorios por WhatsApp: tú eliges cuándo salen y ves tu plantilla.
+---
+• 🔔 El día anterior, la mañana de la cita y unas horas antes: cada aviso con su casilla y su hora.
+• 💬 «Esto es lo que recibe tu paciente»: el texto real y si Meta ya lo aprobó, con los botones Confirmo / Reprogramar.
+• ✎ Puedes personalizar el texto: se manda a Meta y, mientras lo revisa, sigue saliendo el anterior.

@@ -37,6 +37,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import pe.saniape.app.data.Supabase
 import pe.saniape.app.data.staff.AjustesRepo
+import pe.saniape.app.data.staff.RecordatorioPlantilla
 import pe.saniape.app.data.staff.ContextoStaff
 import pe.saniape.app.ui.AlertaConTeclado
 import pe.saniape.app.ui.CargandoLista
@@ -346,40 +347,55 @@ internal fun SeccionCobrosOnline(d: JsonObject, onVolver: () -> Unit, onCambio: 
 }
 
 // ─── 🔔 Recordatorios por WhatsApp ──────────────────────────────────────────
+//
+// 02/12/2026 (Jonathan): cada aviso con su casilla y su hora (víspera, mañana,
+// N horas antes) y «Tu plantilla»: el texto EXACTO que recibe el paciente, su
+// estado en Meta y la versión propia de la clínica. Igual que la web
+// (Configuración › Canales). Ya no es solo Plus: cualquier plan con su número
+// de WhatsApp conectado.
 
 @Composable
 internal fun SeccionNotificaciones(d: JsonObject, onVolver: () -> Unit, onCambio: () -> Unit) {
-    val c = Sania.colors
     val scope = rememberCoroutineScope()
     val cfg = d.o("config") ?: JsonObject(emptyMap())
-    val horas = (d.o("catalogos")?.objetos("horasRecordatorio") ?: emptyList()).map { it.t("valor") to it.t("etiqueta") }
+    val horario = cfg.o("recordatoriosHorario")
+    val horas = (d.o("catalogos")?.objetos("horasRecordatorio") ?: emptyList()).map { it.t("valor") to "desde las ${it.t("etiqueta")}" }
     var activo by remember { mutableStateOf(cfg.b("recordatoriosActivo")) }
     var hora by remember { mutableStateOf(cfg.t("recordatoriosHora").ifBlank { "7" }) }
+    var vispera by remember { mutableStateOf(cfg.b("recordatoriosVispera")) }
+    var horaVispera by remember { mutableStateOf((horario?.i("horaVispera") ?: 18).toString()) }
+    var manana by remember { mutableStateOf(horario?.bn("manana") ?: true) }
+    var previo by remember { mutableStateOf(horario?.bn("previo") ?: true) }
+    var horasAntes by remember { mutableStateOf((horario?.i("horasAntes") ?: 2).toString()) }
     var plantilla by remember { mutableStateOf(cfg.t("plantillaRecordatorioSede")) }
     var guardando by remember { mutableStateOf(false) }
     val multiSede = d.b("multiSede")
+    val wa = cfg.o("recordatoriosWhatsapp")
 
     SubPantalla("Recordatorios por WhatsApp", onVolver) {
-        if (d.o("plan")?.b("whatsapp") != true) {
-            CandadoPlan("Las notificaciones por WhatsApp son del plan Plus", "Envía recordatorios automáticos de citas por WhatsApp con la API oficial de Meta. Disponible en el plan Plus.")
+        if (wa?.bn("disponible") == false && !activo) {
+            Aviso((wa.s("motivo") ?: "Conecta el WhatsApp de tu clínica para activar los recordatorios.") + " Salen desde tu propio número, por la API oficial de Meta.")
             return@SubPantalla
         }
-        Ayuda("Activa o desactiva los recordatorios automáticos de citas para tus pacientes.")
+        if (wa?.bn("disponible") == false) Aviso("⚠ ${wa.s("motivo") ?: "Conecta el WhatsApp de tu clínica."} Mientras tanto no saldrá ningún recordatorio.")
         Tarjeta {
-            FilaInterruptor("Recordatorios por WhatsApp", "Envía un mensaje automático con el link para confirmar asistencia.", activo) { activo = it }
+            FilaInterruptor("Recordatorios por WhatsApp", "Mensajes automáticos desde tu número para recordarle la cita al paciente (Meta los cobra a tu cuenta de WhatsApp).", activo) { activo = it }
         }
         if (activo) {
-            Tarjeta("¿A partir de qué hora?") {
+            Tarjeta("¿Cuándo salen?") {
+                FilaInterruptor("El día anterior", null, vispera) { vispera = it }
+                if (vispera) ChipsEleccion(RecordatorioPlantilla.HORAS_VISPERA.map { it.toString() to "a las ${RecordatorioPlantilla.etiquetaVispera(it)}" }, horaVispera) { horaVispera = it }
+                FilaInterruptor("La mañana de la cita", null, manana) { manana = it }
                 ChipsEleccion(horas, hora) { hora = it }
-                Ayuda("El mensaje sale el mismo día de la cita. La mayoría se agenda ese día, así que avisar la víspera no alcanzaría a casi nadie.")
+                FilaInterruptor("Antes de la cita", null, previo) { previo = it }
+                if (previo) ChipsEleccion(RecordatorioPlantilla.HORAS_ANTES.map { it.toString() to RecordatorioPlantilla.etiquetaAntes(it) }, horasAntes) { horasAntes = it }
+                val n = RecordatorioPlantilla.mensajesPorCita(vispera, manana, previo)
+                Ayuda("Hasta $n mensaje${if (n == 1) "" else "s"} por cita. Meta cobra cada uno a tu cuenta de WhatsApp (unos US$ 0.02); si el paciente te escribió en las últimas 24 horas, sale como mensaje normal y no se cobra. Si dos quedan muy juntos sale uno solo. Antes de la hora de la mañana no sale ninguno del día.")
             }
-            Tarjeta("Esto es lo que recibe tu paciente") {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.fondo).border(1.dp, c.borde, RoundedCornerShape(10.dp)).padding(10.dp)) {
-                    Text("Hola María 👋 Te recordamos tu cita el martes 18 de junio a las 10:00 a. m. Por favor confírmanos si asistirás:", color = c.texto, fontSize = 13.sp)
-                    Text("Confirmar · Reprogramar · Cancelar", color = c.ok, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                }
-                Ayuda("El texto lo aprueba Meta y no se puede cambiar. Cuando el paciente toca un botón, su respuesta llega a Mensajes.")
-            }
+            PlantillaRecordatorioApp(
+                clinica = d.o("clinica")?.t("nombre")?.ifBlank { null } ?: "tu clínica",
+                puedeEditar = d.b("esAdmin") && !d.b("soloLectura"),
+            )
             if (multiSede) Tarjeta("Plantilla con la sede (opcional)") {
                 Campo(null, plantilla, { plantilla = it }, placeholder = "recordatorio_cita_sede", mayusculas = KeyboardCapitalization.None, max = 512)
                 Ayuda("Nombre de una plantilla aprobada en Meta con 4 parámetros, en este orden: {{1}} nombre del paciente, {{2}} fecha, {{3}} hora y {{4}} la sede de la cita. Vacío = la plantilla de siempre, sin la sede.")
@@ -391,11 +407,105 @@ internal fun SeccionNotificaciones(d: JsonObject, onVolver: () -> Unit, onCambio
             scope.launch {
                 val r = guardarAjuste {
                     AjustesRepo.guardarSeccion("notificaciones", buildJsonObject {
-                        put("activo", activo); put("hora", hora); if (multiSede) put("plantillaSede", plantilla.trim())
+                        put("activo", activo); put("hora", hora)
+                        put("vispera", vispera); put("horaVispera", horaVispera.toIntOrNull() ?: 18)
+                        put("manana", manana); put("previo", previo); put("horasAntes", horasAntes.toIntOrNull() ?: 2)
+                        if (multiSede) put("plantillaSede", plantilla.trim())
                     })
                 }
                 guardando = false
                 if (r.registrada) { Toaster.exito("Guardado"); onCambio() }
+            }
+        }
+    }
+}
+
+private const val RUTA_PLANTILLA = "/api/staff/configuracion/recordatorios/plantilla"
+
+/** «Esto es lo que recibe tu paciente»: el texto en uso, su estado en Meta y la versión propia. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PlantillaRecordatorioApp(clinica: String, puedeEditar: Boolean) {
+    val c = Sania.colors
+    val scope = rememberCoroutineScope()
+    var estado by remember { mutableStateOf<JsonObject?>(null) }
+    var cargando by remember { mutableStateOf(true) }
+    var editando by remember { mutableStateOf(false) }
+    var texto by remember { mutableStateOf("") }
+    var enviando by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        estado = AjustesRepo.leerObjeto(RUTA_PLANTILLA).first
+        cargando = false
+    }
+    val ejemplo = mapOf("nombre" to "María", "clinica" to clinica, "fecha" to "martes 18 de junio", "hora" to "10:00 a. m.")
+
+    @Composable
+    fun Burbuja(t: String, botones: Boolean) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.fondo).border(1.dp, c.borde, RoundedCornerShape(10.dp)).padding(10.dp)) {
+            Text(RecordatorioPlantilla.vista(t, ejemplo), color = c.texto, fontSize = 13.sp)
+            if (botones) Text(RecordatorioPlantilla.BOTONES.joinToString("   ·   ") { "↩ $it" }, color = c.ok, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+
+    Tarjeta("Esto es lo que recibe tu paciente") {
+        val e = estado
+        when {
+            cargando -> Ayuda("Revisando tu plantilla en Meta…")
+            e == null -> Ayuda("No se pudo revisar la plantilla. Vuelve a abrir esta sección.")
+            e.bn("conectado") == false -> Ayuda(e.s("error") ?: "Conecta el WhatsApp de tu clínica para ver la plantilla.")
+            else -> {
+                val enUso = e.t("enUso")
+                val sania = e.o("sania")
+                val propia = e.o("propia")
+                val textoEnUso = when (enUso) { "propia" -> propia?.t("texto"); "sania" -> sania?.t("texto"); else -> e.t("textoV1") } ?: ""
+                Burbuja(textoEnUso, botones = enUso != "v1")
+                if (enUso == "v1") Ayuda("Por ahora sale el recordatorio básico, sin botones." + when (sania?.s("estado")) {
+                    "revision" -> " La plantilla de Sania con botones está en revisión de Meta: apenas la aprueben, empieza a salir sola."
+                    "rechazada" -> " Meta rechazó la plantilla de Sania. ${sania.s("motivo") ?: ""}"
+                    else -> ""
+                }) else Ayuda(RecordatorioPlantilla.estadoLegible("aprobada"), c.ok)
+                Ayuda("Cuando el paciente toca «Confirmo», la cita queda confirmada en la agenda. Con «Reprogramar» te llega un aviso. Lo que responda escribiendo llega a Mensajes.")
+                if (propia != null && enUso != "propia") {
+                    EtqForm("Tu versión · ${RecordatorioPlantilla.estadoLegible(propia.s("estado"))}")
+                    Burbuja(propia.t("texto"), botones = true)
+                    propia.s("motivo")?.let { Ayuda("$it Corrígela y vuelve a enviarla.", c.error) }
+                }
+                if (puedeEditar && !editando) {
+                    Boton("✎ Personalizar texto", primario = false) { texto = propia?.t("texto")?.ifBlank { null } ?: sania?.t("texto") ?: ""; editando = true }
+                    if (propia != null) Boton("Volver a la de Sania", primario = false, habilitado = !enviando) {
+                        enviando = true
+                        scope.launch {
+                            val r = guardarAjuste { AjustesRepo.enviar(HttpMethod.Delete, RUTA_PLANTILLA, JsonObject(emptyMap())) }
+                            enviando = false
+                            if (r.registrada) { r.cuerpo?.let { estado = it }; Toaster.exito("Listo: vuelve a salir la plantilla de Sania.") }
+                        }
+                    }
+                }
+                if (editando) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RecordatorioPlantilla.VARIABLES.forEach { (v, etq) ->
+                            TextButton(onClick = { texto = (texto.trimEnd() + " {$v}").take(RecordatorioPlantilla.MAX_TEXTO) }) { Text("+ $etq", fontSize = 12.sp) }
+                        }
+                    }
+                    Campo(null, texto, { texto = it }, multilinea = true, lineas = 4, max = RecordatorioPlantilla.MAX_TEXTO)
+                    if (texto.isNotBlank()) Burbuja(texto, botones = true)
+                    Ayuda("Los botones Confirmo / Reprogramar se mantienen. Meta revisa cada cambio (de minutos a horas); mientras tanto sigue saliendo la plantilla de ahora.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Boton("Cancelar", primario = false, modifier = Modifier.weight(1f)) { editando = false }
+                        Boton(if (enviando) "Enviando…" else "Enviar a Meta", habilitado = !enviando && texto.isNotBlank(), modifier = Modifier.weight(1f)) {
+                            enviando = true
+                            scope.launch {
+                                val r = guardarAjuste { AjustesRepo.enviar(HttpMethod.Post, RUTA_PLANTILLA, buildJsonObject { put("texto", texto) }) }
+                                enviando = false
+                                if (r.registrada) {
+                                    r.cuerpo?.let { estado = it }
+                                    editando = false
+                                    Toaster.exito("Enviada a Meta. Mientras la revisa, sigue saliendo la anterior.")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
