@@ -62,7 +62,11 @@ object MapaArticularGeo {
     val BOLITA: Map<String, Pair<Float, Float>> = mapOf("mano" to (21f to 292f), "pie" to (74f to 526f))
 }
 
-data class ArticulacionDef(val id: String, val nombre: String, val lado: String, val en28: Boolean, val x: Float, val y: Float) {
+data class ArticulacionDef(
+    val id: String, val nombre: String, val lado: String, val en28: Boolean, val x: Float, val y: Float,
+    /** "espalda" = se marca en la vista de espalda (columna y sacroilíacas); null = de frente. */
+    val vista: String? = null,
+) {
     /** "mano" | "pie" si se marca en el cuadro ampliado; null si va sobre el cuerpo. */
     val zona: String? get() = zonaAmpliadaDe(id)
 }
@@ -125,12 +129,29 @@ private val BASE_ARTICULACIONES: List<BaseArt> = buildList {
     add(BaseArt("mediopie", "Mediopié", false, false, px, py))
 }
 
+/**
+ * LA COLUMNA (02/12/2026, FISIOSALUD: «solo me permite la parte delantera y necesito
+ * marcar la columna, en control de enfermedades autoinmunes»). Vista de ESPALDA: la
+ * misma silueta por detrás, el lado derecho del paciente a la DERECHA de quien mira.
+ * No entran en las 28 (ni en CDAI / DAS28). Gemelo de ARTICULACIONES_ESPALDA (web).
+ */
+val ARTICULACIONES_ESPALDA_REUMA: List<ArticulacionDef> = listOf(
+    ArticulacionDef("columna_cervical", "Columna cervical", "centro", false, 120f, 78f, vista = "espalda"),
+    ArticulacionDef("columna_dorsal", "Columna dorsal", "centro", false, 120f, 142f, vista = "espalda"),
+    ArticulacionDef("columna_lumbar", "Columna lumbar", "centro", false, 120f, 214f, vista = "espalda"),
+    ArticulacionDef("sacroiliaca_der", "Sacroilíaca derecha", "der", false, 132f, 252f, vista = "espalda"),
+    ArticulacionDef("sacroiliaca_izq", "Sacroilíaca izquierda", "izq", false, 108f, 252f, vista = "espalda"),
+)
+
+/** La columna dibujada en la vista de espalda (x, desde, hasta), como LINEA_COLUMNA de la web. */
+val LINEA_COLUMNA_REUMA = Triple(120f, 70f, 258f)
+
 val ARTICULACIONES_REUMA: List<ArticulacionDef> = listOf("der", "izq").flatMap { lado ->
     BASE_ARTICULACIONES.map { b ->
         val ladoTxt = if (lado == "der") (if (b.fem) "derecha" else "derecho") else (if (b.fem) "izquierda" else "izquierdo")
         ArticulacionDef("${b.clave}_$lado", "${b.nombre} $ladoTxt", lado, b.en28, if (lado == "der") b.x else MapaArticularGeo.ANCHO - b.x, b.y)
     }
-}
+} + ARTICULACIONES_ESPALDA_REUMA
 private val ARTICULACION_POR_ID = ARTICULACIONES_REUMA.associateBy { it.id }
 /** Gemelo de `articulacionDe` (web). */
 fun articulacionReumaDe(id: String): ArticulacionDef? = ARTICULACION_POR_ID[id]

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import pe.saniape.app.data.staff.ARTICULACIONES_REUMA
+import pe.saniape.app.data.staff.LINEA_COLUMNA_REUMA
 import pe.saniape.app.data.staff.ActividadReuma
 import pe.saniape.app.data.staff.BorradorEvaluacionReuma
 import pe.saniape.app.data.staff.EstadoArticulacion
@@ -162,7 +163,15 @@ fun MapaArticular(
     /** Texto bajo la mano/pie ampliado en modo elegir. */
     ayuda: String? = null,
 ) {
-    val visibles = remember(completo, valor, colorPor) { ARTICULACIONES_REUMA.filter { completo || it.en28 || valor.containsKey(it.id) || colorPor?.invoke(it.id) != null } }
+    // Frente | Espalda (02/12/2026): la columna y las sacroilíacas se marcan por detrás.
+    var espalda by remember { mutableStateOf(false) }
+    val visibles = remember(completo, valor, colorPor, espalda) {
+        ARTICULACIONES_REUMA.filter {
+            (it.vista == "espalda") == espalda &&
+                (espalda || completo || it.en28 || valor.containsKey(it.id) || colorPor?.invoke(it.id) != null)
+        }
+    }
+    val marcadasEspalda = ARTICULACIONES_REUMA.count { it.vista == "espalda" && (if (colorPor != null) colorPor(it.id) != null else valor.containsKey(it.id)) }
     val colorDe: (String) -> Color? = { id -> if (colorPor != null) colorPor(id) else colorEstado(valor[id]) }
     val tocarAhora by rememberUpdatedState(onTocar)
     var abierta by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -172,6 +181,14 @@ fun MapaArticular(
     val resumen = conteosReuma(valor).let { "Mapa articular: ${it.dolorosas} dolorosas, ${it.inflamadas} inflamadas" }
     // Las bolitas (mano / pie por lado) que tienen algo que mostrar.
     val zonas = remember(visibles) { visibles.mapNotNull { a -> a.zona?.let { Triple(it, a.lado, a) } }.distinctBy { it.first + it.second } }
+    Column(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center) {
+        ChipMapa("Frente", !espalda) { espalda = false; abierta = null }
+        Spacer(Modifier.width(6.dp))
+        ChipMapa("Espalda · columna" + if (marcadasEspalda > 0) " ($marcadasEspalda)" else "", espalda) { espalda = true; abierta = null }
+    }
+    if (espalda) Text("De espalda: la derecha del paciente queda a tu derecha.", color = Sania.colors.textoSuave, fontSize = 11.sp,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier.widthIn(max = 270.dp).fillMaxWidth().aspectRatio(MapaArticularGeo.ANCHO / MapaArticularGeo.ALTO)
@@ -194,6 +211,12 @@ fun MapaArticular(
             AsyncImage(model = urlFiguraReuma("cuerpo"), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             Canvas(Modifier.fillMaxSize()) {
                 val s = size.width / MapaArticularGeo.ANCHO
+                if (espalda) {
+                    val (lx, desde, hasta) = LINEA_COLUMNA_REUMA
+                    drawLine(Color.White.copy(alpha = 0.75f), Offset(lx * s, desde * s), Offset(lx * s, hasta * s), strokeWidth = 3f * s,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2f * s, 5f * s)))
+                }
                 visibles.filter { it.zona == null }.forEach { a ->
                     val color = colorDe(a.id)
                     drawCircle(color ?: Color.White, 8.5f * s, Offset(a.x * s, a.y * s))
@@ -218,6 +241,7 @@ fun MapaArticular(
                 }
             }
         }
+    }
     }
     abierta?.let { (zona, lado) ->
         DialogoZonaReuma(zona, lado, valor, visibles, onCambiar, onTocar, colorDe, ayuda, onCerrar = { abierta = null })
