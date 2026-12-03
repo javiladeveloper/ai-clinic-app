@@ -1,0 +1,5 @@
+Registrar lo que ya se atendió, en un paso.
+---
+• ✅ Si agendas una cita o una sesión con fecha que ya pasó, se registra atendida al guardar (Premium y Plus).
+• 📅 Si el servicio ya programa sus sesiones, al crear el plan solo eliges la 1.ª: las demás se agendan solas.
+• 💵 «Por sesión» arranca en 1 sesión, no en 10.

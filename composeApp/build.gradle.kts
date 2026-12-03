@@ -275,7 +275,7 @@ android {
         //       crear cita ofrecía SIEMPRE los tres tipos con los nombres
         //       internos — RENOVA veía una "Consulta" que no hace.
         versionCode = 197
-        versionName = "2.100.0"
+        versionName = "2.101.0"
     }
     signingConfigs {
         create("release") {
