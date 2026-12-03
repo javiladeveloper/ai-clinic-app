@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import pe.saniape.app.ui.clinica.ChevronExpandible
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -117,6 +118,8 @@ fun TarjetaTratamiento(
     onNuevoPaquete: (TratamientoPaciente) -> Unit = {},
     /** sesion_id de las citas futuras pendientes de ESTE tratamiento (de los hitos). */
     citasFuturasPendientes: List<String?> = emptyList(),
+    /** El paciente tiene alguna cita viva por delante (de la ficha): para «Le quedan N sesiones y no tiene cita». */
+    hayCitaPorDelante: Boolean = true,
     recargaToken: Int = 0,         // cambia tras cualquier acción de la ficha → refresca las sesiones
     consultaDone: Boolean = false,   // para la barra de recorrido (de los hitos del paciente)
     evalDone: Boolean = false,
@@ -438,6 +441,26 @@ fun TarjetaTratamiento(
 
         // 🧠 Evaluación psicológica: el espacio de trabajo y "+ Agregar cita de evaluación".
         bloqueEvaluacionPsico?.let { bloque -> Column(Modifier.tourAncla("ficha.evaluacion_psico")) { bloque() } }
+
+        // 📅 Le quedan sesiones y no tiene cita (03/12/2026, igual que la web).
+        if (!soloLectura) pe.saniape.app.data.staff.quedanSinCita(t.estado, t.modalidad, t.totalSesiones, t.sesionesCompletadas, hayCitaPorDelante)
+            ?.let { quedan ->
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().background(Sania.colors.pendBg, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "📅 Le " + (if (quedan == 1) "queda 1 sesión" else "quedan $quedan sesiones") + " y no tiene cita",
+                        color = Sania.colors.pend, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                    )
+                    if (puedeSesionesEf) {
+                        TextButton(onClick = { onCrearSesion(t) }) {
+                            Text("Agendar", color = Sania.colors.navy, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
 
         // Fisio (M3): al paquete le quedan 1–2 sesiones → ofrecer renovar.
         val restantesRenovacion = if (esFisio)

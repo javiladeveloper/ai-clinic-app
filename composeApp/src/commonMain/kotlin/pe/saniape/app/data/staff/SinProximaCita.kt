@@ -108,6 +108,17 @@ fun tipoParaAgendar(it: ItemSinProxima): String = when {
     else -> it.tipoCita ?: "Sesión"
 }
 
+/**
+ * Ficha (03/12/2026, gemela de quedanSinCita de la web): «📅 Le quedan N sesiones
+ * y no tiene cita». Cuántas quedan, o null si no corresponde avisar.
+ */
+fun quedanSinCita(estado: String?, modalidad: String?, totalSesiones: Int?, completadas: Int?, hayCitaPorDelante: Boolean): Int? {
+    val total = totalSesiones ?: 0
+    val hechas = completadas ?: 0
+    if (estado != "Activo" || modalidad == "Consulta" || total <= 0 || hechas >= total || hayCitaPorDelante) return null
+    return total - hechas
+}
+
 object SinProximaRepo {
     private val http = crearHttpClient()
     private val json = Json { ignoreUnknownKeys = true }

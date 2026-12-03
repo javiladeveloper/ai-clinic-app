@@ -57,3 +57,13 @@ class SinProximaCitaTest {
         assertEquals("Consulta", tipoParaAgendar(r.items[0].copy(tipoCita = "Consulta")))
     }
 }
+
+class QuedanSinCitaTest {
+    @Test fun avisaCuantasQuedan() = kotlin.test.assertEquals(4, quedanSinCita("Activo", "Paquete", 10, 6, false))
+    @Test fun noAvisaConCitaTerminadoSuspendidoOConsulta() {
+        kotlin.test.assertNull(quedanSinCita("Activo", "Paquete", 10, 6, true))
+        kotlin.test.assertNull(quedanSinCita("Activo", "Paquete", 10, 10, false))
+        kotlin.test.assertNull(quedanSinCita("Suspendido", "Paquete", 10, 6, false))
+        kotlin.test.assertNull(quedanSinCita("Activo", "Consulta", 10, 6, false))
+    }
+}

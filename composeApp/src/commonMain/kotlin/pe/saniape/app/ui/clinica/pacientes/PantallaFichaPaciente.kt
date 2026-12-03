@@ -3836,6 +3836,7 @@ private fun ContenidoAtenciones(
             onNuevoPaquete = onNuevoPaquete,
             citasFuturasPendientes = hitos?.citasFuturasPendientes.orEmpty()
                 .filter { it.first == t.id }.map { it.second },
+            hayCitaPorDelante = hitos?.proximaCitaFecha != null,
             recargaToken = recargaToken,
             consultaDone = citaC != null, evalDone = citaE != null,
             citaConsulta = citaC, citaEvaluacion = citaE,
