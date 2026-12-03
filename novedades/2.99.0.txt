@@ -1,0 +1,5 @@
+Cierre de caja, ficha y alta de paciente más claros.
+---
+• ⏰ Al cerrar la caja te avisa qué citas de hoy siguen sin cerrar.
+• 📅 En la ficha, cada tratamiento con sesiones por hacer y sin cita te lo dice, con «Agendar».
+• 🗂 Alta de paciente: documento, nombre y teléfono arriba; correo, ocupación, fecha de ingreso y comportamiento salen solo si tu clínica los activa (Ajustes → Campos del paciente).
