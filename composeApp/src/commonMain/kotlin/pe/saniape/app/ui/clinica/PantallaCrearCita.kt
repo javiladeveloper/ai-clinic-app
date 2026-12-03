@@ -789,7 +789,27 @@ fun PantallaCrearCita(
      * tocar «Guardar cita»; viaja aparte porque la pantalla todavía no lo tiene
      * elegido. Su horario ya se verificó con datos frescos antes de crearlo.
      */
-    suspend fun guardarCita(ov: TratCreadoEnCita? = null, textoExito: String = "Cita agendada", permitirSolape: Boolean = false): String? {
+    // «✓ Se atendió ahora» (02/12/2026, igual que la web): la cita en hoy y ahora,
+    // que al guardarse se cierra como atendida. No es «hora pasada».
+    var atendidaAhora by remember { mutableStateOf(false) }
+    var fechaHoraAntesAtendida by remember { mutableStateOf<Pair<String, String>?>(null) }
+    fun ponerAtendidaAhora(si: Boolean) {
+        if (si == atendidaAhora) return
+        if (si) {
+            fechaHoraAntesAtendida = fecha to hora
+            val a = pe.saniape.app.data.staff.ahoraEn(ctx.zonaDeSede(sedeId))
+            fecha = a.fecha; hora = a.hora
+        } else fechaHoraAntesAtendida?.let { (f, h) -> fecha = f; hora = h }
+        atendidaAhora = si
+    }
+    // Se cerró la hoja del tratamiento sin guardar: la cita vuelve a su fecha y hora.
+    LaunchedEffect(crearTratamiento) { if (!crearTratamiento && atendidaAhora) ponerAtendidaAhora(false) }
+
+    suspend fun guardarCita(
+        ov: TratCreadoEnCita? = null, textoExito: String = "Cita agendada", permitirSolape: Boolean = false,
+        /** «✓ Se atendió ahora»: lo que se hizo; la cita recién guardada se cierra como atendida. */
+        atendida: String? = null,
+    ): String? {
         fun fallar(m: String): String { mensaje = m; return m }
         if (guardando) return "La cita ya se está guardando."
         mensaje = null
@@ -885,7 +905,15 @@ fun PantallaCrearCita(
                 // sin permiso...); el genérico solo si ni se pudo intentar.
                 return fallar(r.rechazo?.error ?: "No se pudo agendar. Intenta de nuevo.")
             }
-            if (!r.encolada) pe.saniape.app.ui.Toaster.exito(textoExito)
+            if (atendida != null) {
+                // Se cierra por el MISMO endpoint de «✓ Completar» (sesión, contador, comisión).
+                val citaId = (r.cuerpo?.get("citaId") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                val cerrada = !r.encolada && citaId != null && runCatching {
+                    AgendaRepo.completarDetalle(citaId, observaciones = atendida.ifBlank { null }).registrada
+                }.getOrDefault(false)
+                if (cerrada) pe.saniape.app.ui.Toaster.exito("Tratamiento creado y atención registrada")
+                else pe.saniape.app.ui.Toaster.error("Tratamiento y cita creados, pero la atención no quedó cerrada. Complétala con «✓ Completar» en la agenda.")
+            } else if (!r.encolada) pe.saniape.app.ui.Toaster.exito(textoExito)
             // Google Meet: la cita YA está guardada; si Google falla, la agenda
             // ofrece "Reintentar Meet" o pegar el enlace (gemelo de crearMeetDeCita).
             if (!r.encolada) {
@@ -942,7 +970,7 @@ fun PantallaCrearCita(
         val a = pe.saniape.app.data.staff.ahoraEn(ctx.zonaDeSede(sedeId))
         return pe.saniape.app.data.staff.horaDeCitaYaPaso(fecha, hora, a.fecha, a.minutos)
     }
-    val horaPasada = horaPasadaAhora()
+    val horaPasada = horaPasadaAhora() && !atendidaAhora
     val estadoUnPaso = pe.saniape.app.data.staff.estadoCitaUnPaso(
         fecha = fecha, hora = hora, horaPasada = horaPasada, regularizacion = esRegularizacion,
         conflicto = conflictoDe(disponibilidad), fueraDelBloque = if (crearTratamiento) fueraDelBloqueCita() else null,
@@ -970,7 +998,7 @@ fun PantallaCrearCita(
      * puede, no se crea nada.
      */
     suspend fun verificarCitaUnPaso(): String? {
-        val pasada = horaPasadaAhora()
+        val pasada = horaPasadaAhora() && !atendidaAhora
         val e = pe.saniape.app.data.staff.estadoCitaUnPaso(
             fecha, hora, pasada, esRegularizacion, conflictoDe(disponibilidad), fueraDelBloqueCita(),
             cargandoServicio = cargandoServicioCita(),
@@ -1021,7 +1049,7 @@ fun PantallaCrearCita(
     }
 
     /** «Crear tratamiento y agendar cita»: verificar → crear → guardar la cita (CitaUnPaso.kt). */
-    fun crearYAgendarCita(pacTrat: RefNombre, nuevo: pe.saniape.app.ui.clinica.pacientes.TratamientoNuevo) {
+    fun crearYAgendarCita(pacTrat: RefNombre, nuevo: pe.saniape.app.ui.clinica.pacientes.TratamientoNuevo, atendida: String? = null) {
         if (creandoTratamiento || guardando) return
         creandoTratamiento = true
         errorUnPaso = null
@@ -1056,7 +1084,7 @@ fun PantallaCrearCita(
                         TratCreadoEnCita(id, pe.saniape.app.data.staff.costoPrimeraSesion(nuevo.modalidad, nuevo.precioPorSesion, nuevo.precioAcordado))
                     },
                     // El MISMO guardado de «Guardar cita», con este tratamiento.
-                    agendarCita = { t -> guardarCita(t, textoExito = "Tratamiento creado: la cita agendada es $nombre") },
+                    agendarCita = { t -> guardarCita(t, textoExito = "Tratamiento creado: la cita agendada es $nombre", atendida = atendida) },
                 )
                 when (r) {
                     // No se creó nada: el formulario sigue abierto y el bloque dice qué falta.
@@ -1211,6 +1239,8 @@ fun PantallaCrearCita(
                 },
                 onCrearYAgendar = { nuevo -> crearYAgendarCita(pacTrat, nuevo) },
                 duracion = duracion,
+                onAtenderAhora = { si -> ponerAtendidaAhora(si) },
+                onCrearYAtender = { nuevo, queSeHizo -> crearYAgendarCita(pacTrat, nuevo, atendida = queSeHizo) },
             ),
             // «Solo crear tratamiento» (y el «Crear tratamiento» de siempre): vuelve a la
             // Nueva cita, que sigue abierta, con el tratamiento ya elegido.

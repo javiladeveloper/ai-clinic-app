@@ -1,0 +1,4 @@
+Se atendió ahora, desde la Nueva cita.
+---
+• ✓ Al crear un tratamiento desde «Nueva cita», «Se atendió ahora» crea el tratamiento, deja la cita en hoy y la cierra como atendida: solo escribes lo que se hizo.
+• 🗂 La hoja muestra los tres caminos claros: agendar cita, se atendió ahora o solo crear tratamiento.

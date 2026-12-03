@@ -137,6 +137,13 @@ class CitaEnUnPaso(
     val onCrearYAgendar: (TratamientoNuevo) -> Unit,
     /** Duración elegida para la cita: la del servicio principal si se agregan otros. */
     val duracion: Int = 30,
+    /**
+     * «✓ Se atendió ahora» (02/12/2026, igual que la web): la cita pasa a hoy y
+     * ahora (true) o vuelve a como estaba (false). null = la opción no se ofrece.
+     */
+    val onAtenderAhora: ((Boolean) -> Unit)? = null,
+    /** Crear el tratamiento, guardar la cita (hoy, ahora) y cerrarla como atendida con «qué se hizo». */
+    val onCrearYAtender: ((TratamientoNuevo, String) -> Unit)? = null,
 )
 
 /** Tras crear el tratamiento con éxito: aprende su diagnóstico (en segundo plano, una vez). */
@@ -743,6 +750,16 @@ fun ModalCrearTratamiento(
         val nuevo = armarNuevo() ?: return
         unPaso!!.onCrearYAgendar(nuevo)
     }
+    // «✓ Se atendió ahora»: el paso corto que solo pide qué se hizo.
+    var atendiendo by remember { mutableStateOf(false) }
+    var queSeHizo by remember { mutableStateOf("") }
+    val ofreceAtenderAhora = unPaso?.onAtenderAhora != null && unPaso.onCrearYAtender != null
+    fun empezarAtendida(si: Boolean) { unPaso?.onAtenderAhora?.invoke(si); atendiendo = si }
+    fun crearYAtender() {
+        if (!puedeCrear || unPaso == null || unPaso.ocupado) return
+        val nuevo = armarNuevo() ?: return
+        unPaso.onCrearYAtender?.invoke(nuevo, queSeHizo.trim())
+    }
 
     // Con el teclado abierto el cuerpo se achica y el botón Crear queda a la
     // vista: ver DialogoConTeclado (29/09/2026).
@@ -1287,6 +1304,39 @@ fun ModalCrearTratamiento(
                 // como antes. Si la cita no se puede terminar aquí, el pie de siempre.
                 val ocupado = unPaso?.ocupado == true
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.borde))
+                if (atendiendo) {
+                    // ✓ Se atendió ahora: lo único que falta es qué se hizo.
+                    Column(
+                        Modifier.fillMaxWidth().background(c.superficie).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("✓ Se atendió ahora", color = c.texto, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Se crea el tratamiento, la cita queda en hoy a esta hora y se cierra como atendida.",
+                            color = c.textoSuave, fontSize = 12.sp)
+                        OutlinedTextField(
+                            colors = coloresCampoForm(), value = queSeHizo, onValueChange = { queSeHizo = it },
+                            placeholder = { Text("¿Qué se hizo? Técnicas, zona, cómo respondió… (opcional)", color = c.textoSuave) },
+                            modifier = Modifier.fillMaxWidth(), minLines = 3,
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { empezarAtendida(false) }, enabled = !ocupado) {
+                                Text("← Volver", color = c.textoSuave, fontWeight = FontWeight.Bold)
+                            }
+                            val habil = puedeCrear && !ocupado
+                            Box(
+                                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(Sania.shape.md.dp))
+                                    .background(if (habil) c.ok else c.borde)
+                                    .clickable(enabled = habil) { crearYAtender() }.padding(10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(if (ocupado) "Guardando…" else "✓ Guardar como atendida",
+                                    color = if (habil || ocupado) androidx.compose.ui.graphics.Color.White else c.textoSuave,
+                                    fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                } else
                 Column(
                     Modifier.fillMaxWidth().background(c.superficie).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
                 ) {
@@ -1314,7 +1364,13 @@ fun ModalCrearTratamiento(
                         }
                     }
                     val soloCrear = puedeCrear && !ocupado
-                    Text(
+                    if (ofreceAtenderAhora) {
+                        // Tres caminos (02/12/2026, igual que la web): agendar · atendido ahora · solo crear.
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BotonCaminoPie("✓ Se atendió ahora", soloCrear, Modifier.weight(1f)) { empezarAtendida(true) }
+                            BotonCaminoPie("Solo crear tratamiento", soloCrear, Modifier.weight(1f)) { crear() }
+                        }
+                    } else Text(
                         "Solo crear tratamiento",
                         color = if (soloCrear) c.navy else c.textoSuave, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
@@ -2244,5 +2300,21 @@ private fun FilaOtrosServicios(
                 else "Todos en este mismo tratamiento: un solo cobro (su total) y un recibo con cada servicio.",
                 color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
         }
+    }
+}
+
+
+/** Botón secundario del pie de la hoja (contorno, a medio ancho). */
+@Composable
+private fun BotonCaminoPie(texto: String, habilitado: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = Sania.colors
+    Box(
+        modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(Sania.shape.md.dp))
+            .border(1.5.dp, if (habilitado) c.navy else c.borde, RoundedCornerShape(Sania.shape.md.dp))
+            .clickable(enabled = habilitado) { onClick() }.padding(horizontal = 8.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(texto, color = if (habilitado) c.navy else c.textoSuave, fontWeight = FontWeight.Bold,
+            fontSize = 13.sp, textAlign = TextAlign.Center)
     }
 }
