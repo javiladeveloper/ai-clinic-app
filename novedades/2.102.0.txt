@@ -1,0 +1,4 @@
+La hora, como la usa tu clínica.
+---
+• 🕐 Si tu clínica eligió 24 horas en Configuración, la app también muestra «19:30»; si no, «7:30 p. m.».
+• ⏰ Los relojes para elegir la hora siguen ese mismo formato.
