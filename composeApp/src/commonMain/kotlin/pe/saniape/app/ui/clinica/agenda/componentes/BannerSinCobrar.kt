@@ -43,29 +43,24 @@ fun BannerSinCobrar(
     nombreTipo: (CitaStaff) -> String,
     onCobrar: (CitaStaff) -> Unit,
     onCerrarCaja: (() -> Unit)? = null,
+    /** Fila de avisos de la agenda (03/12/2026): false = chip, true = abierto. Null = su propio estado. */
+    abierto: Boolean? = null,
+    onAlternar: (() -> Unit)? = null,
 ) {
     if (filas.isEmpty()) return
     val c = Sania.colors
-    var abierto by remember { mutableStateOf<Boolean?>(null) }
-    val verLista = abierto ?: (filas.size <= 3)
-    val forma = RoundedCornerShape(Sania.shape.md.dp)
+    var propio by remember { mutableStateOf(false) }
+    val verLista = abierto ?: propio
+    val alternar = onAlternar ?: { propio = !propio }
     // Multipaís: un total por moneda (nunca sumados); con una sola, el de siempre.
     val total = formatearTotalesPorMoneda(totalesPorMoneda(filas.map { it.costo to monedaDeFila(it.sedeId) }))
-    Column(Modifier.fillMaxWidth().clip(forma).border(1.dp, c.pend, forma)) {
-        Row(
-            Modifier.fillMaxWidth().background(c.pendBg).clickable { abierto = !verLista }.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("💰", fontSize = 18.sp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("${filas.size} atendida${if (filas.size != 1) "s" else ""} sin cobrar · $total",
-                    color = c.pend, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Ya se atendieron hoy y no pasaron por caja.", color = c.textoSuave, fontSize = 11.sp)
-            }
-            Text(if (verLista) "▲" else "▼", color = c.pend, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-        if (verLista) {
+    val titulo = "${filas.size} sin cobrar · $total"
+    if (!verLista) {
+        ChipAviso("💰", titulo, c.pend, c.pendBg, alternar)
+        return
+    }
+    TarjetaAviso("💰", titulo, "Ya se atendieron hoy y no pasaron por caja.", c.pend, c.pendBg, alternar) {
+        run {
             filas.forEach { cita ->
                 Row(
                     Modifier.fillMaxWidth().background(c.superficie).clickable { onCobrar(cita) }.padding(horizontal = 14.dp, vertical = 10.dp),

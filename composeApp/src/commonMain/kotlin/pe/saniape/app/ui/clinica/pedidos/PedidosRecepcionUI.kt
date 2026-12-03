@@ -571,26 +571,30 @@ fun DialogoCobrarPedido(
 
 /** 🧾 "N pedidos por cobrar" (solo quien cobra): la lista con un toque para cobrar cada uno. */
 @Composable
-fun BannerPedidosPorCobrar(pendientes: List<PedidoRecepcion>, total: Int, onCobrar: (PedidoRecepcion) -> Unit) {
+fun BannerPedidosPorCobrar(
+    pendientes: List<PedidoRecepcion>,
+    total: Int,
+    /** Fila de avisos de la agenda (03/12/2026): false = chip, true = abierto. Null = su propio estado. */
+    abierto: Boolean? = null,
+    onAlternar: (() -> Unit)? = null,
+    onCobrar: (PedidoRecepcion) -> Unit,
+) {
     if (pendientes.isEmpty()) return
     val c = Sania.colors
-    var abierto by remember { mutableStateOf(false) }
+    var propio by remember { mutableStateOf(false) }
+    val ab = abierto ?: propio
+    val alternar = onAlternar ?: { propio = !propio }
     val n = maxOf(total, pendientes.size)
-    val forma = RoundedCornerShape(Sania.shape.md.dp)
-    Column(Modifier.fillMaxWidth().clip(forma).border(1.dp, c.teal, forma)) {
-        Row(
-            Modifier.fillMaxWidth().background(c.teal.copy(alpha = 0.10f)).clickable { abierto = !abierto }.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("🧾", fontSize = 18.sp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("$n pedido${if (n != 1) "s" else ""} por cobrar", color = c.teal, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Lo que pidieron los profesionales en la atención: productos y servicios extra.", color = c.textoSuave, fontSize = 11.sp)
-            }
-            Text(if (abierto) "▲" else "▼", color = c.teal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-        if (abierto) {
+    val titulo = "$n pedido${if (n != 1) "s" else ""} por cobrar"
+    if (!ab) {
+        pe.saniape.app.ui.clinica.agenda.componentes.ChipAviso("🧾", titulo, c.teal, c.teal.copy(alpha = 0.10f), alternar)
+        return
+    }
+    pe.saniape.app.ui.clinica.agenda.componentes.TarjetaAviso(
+        "🧾", titulo, "Lo que pidieron los profesionales en la atención: productos y servicios extra.",
+        c.teal, c.teal.copy(alpha = 0.10f), alternar,
+    ) {
+        run {
             pendientes.forEach { p ->
                 val cita = citaCobrableConPedido(p)
                 Row(

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,6 +89,7 @@ private data class Atendiendo(
  * intents. La lógica vive en el ViewModel; los componentes (TarjetaCita, TiraDias,
  * banners, modales) están en archivos propios. Escalable y fácil de mantener.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PantallaAgenda(
     ctx: ContextoStaff,
@@ -889,19 +891,27 @@ fun PantallaAgenda(
                         )
                     }
                 }
-                // 🧾 Pedidos por cobrar: lo que mandaron los profesionales (solo quien cobra).
-                if (ctx.puede("pagos")) vm.pedidos?.takeIf { it.disponible && it.pedidos.isNotEmpty() }?.let { pp ->
-                    item {
-                        Box(Modifier.padding(horizontal = Sania.dim.lg, vertical = Sania.dim.sm / 2)) {
-                            pe.saniape.app.ui.clinica.pedidos.BannerPedidosPorCobrar(pp.pedidos, pp.total) { pedidoCobrar = it }
+                // Avisos de la agenda en UNA fila de chips (03/12/2026, igual que la web):
+                // pedidos, sin cobrar, derivaciones, sin cerrar, mañana y sin próxima cita.
+                // El que se toca se abre a lo ancho debajo (uno a la vez).
+                val avisoPedidos = if (ctx.puede("pagos")) vm.pedidos?.takeIf { it.disponible && it.pedidos.isNotEmpty() } else null
+                val avisoSinCobrar = if (ctx.puede("pagos") && vm.fechaSel == vm.hoy && vm.busqueda.isBlank() && !vm.verHistorial)
+                    pe.saniape.app.data.staff.atendidasSinCobrar(vm.citasVisibles, vm.hoy).first.takeIf { it.isNotEmpty() } else null
+                val avisoBanners = vm.bannersVisibles
+                val avisoSinProxima = vm.sinProxima?.takeIf { it.items.isNotEmpty() && vm.busqueda.isBlank() && ctx.puede("agendar") }
+                val hayAvisos = avisoPedidos != null || avisoSinCobrar != null || avisoSinProxima != null ||
+                    (avisoBanners != null && (avisoBanners.derivaciones.isNotEmpty() || avisoBanners.vencidas.isNotEmpty() || avisoBanners.manana.isNotEmpty()))
+                if (hayAvisos) item(key = "avisos-agenda") {
+                    var avisoAbierto by remember { mutableStateOf<String?>(null) }
+                    val alternar: (String) -> Unit = { id -> avisoAbierto = if (avisoAbierto == id) null else id }
+                    @Composable
+                    fun avisos(soloChips: Boolean) {
+                        val ver: (String) -> Boolean = { id -> if (soloChips) avisoAbierto != id else avisoAbierto == id }
+                        avisoPedidos?.takeIf { ver("pedidos") }?.let { pp ->
+                            pe.saniape.app.ui.clinica.pedidos.BannerPedidosPorCobrar(pp.pedidos, pp.total,
+                                abierto = !soloChips, onAlternar = { alternar("pedidos") }) { pedidoCobrar = it }
                         }
-                    }
-                }
-                // 💰 Lo atendido HOY sin cobrar (solo quien cobra; mismo criterio que Por cobrar).
-                if (ctx.puede("pagos") && vm.fechaSel == vm.hoy && vm.busqueda.isBlank() && !vm.verHistorial) {
-                    val sinCobrar = pe.saniape.app.data.staff.atendidasSinCobrar(vm.citasVisibles, vm.hoy).first
-                    if (sinCobrar.isNotEmpty()) item {
-                        Box(Modifier.padding(horizontal = Sania.dim.lg, vertical = Sania.dim.sm / 2)) {
+                        avisoSinCobrar?.takeIf { ver("sin-cobrar") }?.let { sinCobrar ->
                             pe.saniape.app.ui.clinica.agenda.componentes.BannerSinCobrar(
                                 filas = sinCobrar,
                                 nombreTipo = { vm.flujoDe(it).nombreTipo(it.tipo) },
@@ -909,80 +919,87 @@ fun PantallaAgenda(
                                 onCerrarCaja = { cerrandoCaja = true }.takeIf {
                                     pe.saniape.app.data.staff.ofreceCerrarMiCaja(ctx.puede("pagos"), ctx.puede("finanzas"), ctx.can("finanzas"))
                                 },
+                                abierto = !soloChips, onAlternar = { alternar("sin-cobrar") },
+                            )
+                        }
+                        avisoBanners?.let { b ->
+                            BannersAgendaUI(
+                                banners = b,
+                                onVerCitaManana = { vm.seleccionarDia(it.fecha) },
+                                // "✓ Sí vino" = el mismo cierre que "✓ Completar" (como la web): la
+                                // cita que evalúa pide diagnóstico (dental: revisión previa), el
+                                // control de nutrición no; la Sesión, su ventana. Antes la Consulta
+                                // se cerraba directo, sin diagnóstico, también la primera.
+                                decidiendoId = vm.decidiendoCita,
+                                onCerrarVencida = { cita, vino ->
+                                    if (vino) {
+                                        vm.decidirCompletar(cita) { abreEvaluacion ->
+                                            if (pe.saniape.app.data.staff.abreVentanaAlCompletar(abreEvaluacion, cita.tipo)) completar = cita
+                                            else vm.ejecutar(AccionCita.Completar, cita)
+                                        }
+                                    } else noVino = cita   // confirma y registra "No asistió" (no cancela de un toque)
+                                },
+                                onReagendarVencida = { editar = it },   // abre el modal de fecha/hora
+                                // Agendar la evaluación de la derivación: form pre-llenado con el
+                                // paciente + tipo Evaluación + especialidad de destino. El profesional
+                                // queda opcional (en rayos X puede no haber uno propio). Se marca
+                                // procesada al GUARDAR la cita (si se cancela, sigue pendiente).
+                                onAgendarDerivacion = { d ->
+                                    derivacionPendiente = d.id
+                                    prefillEval = PrefillCita(
+                                        tipo = "Evaluación",
+                                        pacienteId = d.pacienteId,
+                                        pacienteNombre = d.pacienteNombre,
+                                        // Como "+ Nueva": el día mirado si es futuro; si no, hoy.
+                                        fecha = pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, pe.saniape.app.data.staff.hoyClinicaIso()),
+                                        hora = pe.saniape.app.data.staff.horaInicialNuevaCita(
+                                            pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, pe.saniape.app.data.staff.hoyClinicaIso()),
+                                            pe.saniape.app.data.staff.hoyClinicaIso(), pe.saniape.app.ui.proximaHoraEnPunto()),
+                                        terapeutaId = null,
+                                        especialidadId = d.especialidadDestinoId,
+                                    )
+                                },
+                                onMarcarDerivacion = { vm.marcarDerivacion(it.id) },
+                                avisoAbierto = avisoAbierto,
+                                soloChips = soloChips,
+                                onAlternar = alternar,
+                            )
+                        }
+                        avisoSinProxima?.takeIf { ver(AVISO_SIN_PROXIMA) }?.let { sp ->
+                            BannerSinProximaCita(
+                                datos = sp,
+                                puedeQuitar = true,
+                                onQuitar = { vm.quitarSinProxima(it) },
+                                // «📅 Agendar»: la cita nueva prellenada como la cancelada o como
+                                // la siguiente sesión del plan; la fecha la elige recepción.
+                                onAgendar = { it ->
+                                    val hoyClin = pe.saniape.app.data.staff.hoyClinicaIso()
+                                    val fecha = pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, hoyClin)
+                                    prefillEval = PrefillCita(
+                                        tipo = pe.saniape.app.data.staff.tipoParaAgendar(it),
+                                        pacienteId = it.pacienteId, pacienteNombre = it.pacienteNombre,
+                                        fecha = fecha,
+                                        hora = it.hora ?: pe.saniape.app.data.staff.horaInicialNuevaCita(fecha, hoyClin, pe.saniape.app.ui.proximaHoraEnPunto()),
+                                        terapeutaId = it.terapeutaId,
+                                        especialidadId = it.especialidadId,
+                                        tratamientoId = it.tratamientoId,
+                                        sedeId = it.sedeId,
+                                    )
+                                },
+                                abierto = !soloChips,
+                                onAlternar = { alternar(AVISO_SIN_PROXIMA) },
                             )
                         }
                     }
-                }
-                // Banners (mañana / vencidas / derivaciones)
-                // Con el filtro de especialidad aplicado (sin filtro: los de siempre).
-                vm.bannersVisibles?.let { b ->
-                    item {
-                        BannersAgendaUI(
-                            banners = b,
-                            onVerCitaManana = { vm.seleccionarDia(it.fecha) },
-                            // "✓ Sí vino" = el mismo cierre que "✓ Completar" (como la web): la
-                            // cita que evalúa pide diagnóstico (dental: revisión previa), el
-                            // control de nutrición no; la Sesión, su ventana. Antes la Consulta
-                            // se cerraba directo, sin diagnóstico, también la primera.
-                            decidiendoId = vm.decidiendoCita,
-                            onCerrarVencida = { cita, vino ->
-                                if (vino) {
-                                    vm.decidirCompletar(cita) { abreEvaluacion ->
-                                        if (pe.saniape.app.data.staff.abreVentanaAlCompletar(abreEvaluacion, cita.tipo)) completar = cita
-                                        else vm.ejecutar(AccionCita.Completar, cita)
-                                    }
-                                } else noVino = cita   // confirma y registra "No asistió" (no cancela de un toque)
-                            },
-                            onReagendarVencida = { editar = it },   // abre el modal de fecha/hora
-                            // Agendar la evaluación de la derivación: form pre-llenado con el
-                            // paciente + tipo Evaluación + especialidad de destino. El profesional
-                            // queda opcional (en rayos X puede no haber uno propio). Se marca
-                            // procesada al GUARDAR la cita (si se cancela, sigue pendiente).
-                            onAgendarDerivacion = { d ->
-                                derivacionPendiente = d.id
-                                prefillEval = PrefillCita(
-                                    tipo = "Evaluación",
-                                    pacienteId = d.pacienteId,
-                                    pacienteNombre = d.pacienteNombre,
-                                    // Como "+ Nueva": el día mirado si es futuro; si no, hoy.
-                                    fecha = pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, pe.saniape.app.data.staff.hoyClinicaIso()),
-                                    hora = pe.saniape.app.data.staff.horaInicialNuevaCita(
-                                        pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, pe.saniape.app.data.staff.hoyClinicaIso()),
-                                        pe.saniape.app.data.staff.hoyClinicaIso(), pe.saniape.app.ui.proximaHoraEnPunto()),
-                                    terapeutaId = null,
-                                    especialidadId = d.especialidadDestinoId,
-                                )
-                            },
-                            onMarcarDerivacion = { vm.marcarDerivacion(it.id) },
-                        )
-                    }
-                }
-
-                // 📋 Sin próxima cita (cancelaron y no reagendaron + tratamientos a medias;
-                // lo calcula la web, igual que su panel). Solo quien agenda.
-                vm.sinProxima?.takeIf { it.items.isNotEmpty() && vm.busqueda.isBlank() && ctx.puede("agendar") }?.let { sp ->
-                    item {
-                        BannerSinProximaCita(
-                            datos = sp,
-                            puedeQuitar = true,
-                            onQuitar = { vm.quitarSinProxima(it) },
-                            // «📅 Agendar»: la cita nueva prellenada como la cancelada o como
-                            // la siguiente sesión del plan; la fecha la elige recepción.
-                            onAgendar = { it ->
-                                val hoyClin = pe.saniape.app.data.staff.hoyClinicaIso()
-                                val fecha = pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, hoyClin)
-                                prefillEval = PrefillCita(
-                                    tipo = pe.saniape.app.data.staff.tipoParaAgendar(it),
-                                    pacienteId = it.pacienteId, pacienteNombre = it.pacienteNombre,
-                                    fecha = fecha,
-                                    hora = it.hora ?: pe.saniape.app.data.staff.horaInicialNuevaCita(fecha, hoyClin, pe.saniape.app.ui.proximaHoraEnPunto()),
-                                    terapeutaId = it.terapeutaId,
-                                    especialidadId = it.especialidadId,
-                                    tratamientoId = it.tratamientoId,
-                                    sedeId = it.sedeId,
-                                )
-                            },
-                        )
+                    Column(Modifier.fillMaxWidth().padding(horizontal = Sania.dim.lg, vertical = Sania.dim.sm / 2)) {
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) { avisos(soloChips = true) }
+                        if (avisoAbierto != null) {
+                            Spacer(Modifier.height(8.dp))
+                            avisos(soloChips = false)
+                        }
                     }
                 }
 

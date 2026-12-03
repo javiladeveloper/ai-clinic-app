@@ -1,0 +1,4 @@
+Navidad en el Inicio y avisos de la agenda más compactos.
+---
+• 🎄 En Navidad, el Inicio te saluda con «¡Felices fiestas!» y una guirnalda.
+• 🔔 Agenda: los avisos (por cobrar, sin cerrar, mañana, sin próxima cita…) ahora van en una fila de chips; tocas uno y se abre su lista.

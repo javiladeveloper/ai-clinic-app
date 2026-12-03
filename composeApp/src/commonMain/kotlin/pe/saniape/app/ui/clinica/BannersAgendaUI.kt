@@ -51,21 +51,29 @@ fun BannersAgendaUI(
     onMarcarDerivacion: (Derivacion) -> Unit,
     /** La cita vencida cuyo "✓ Sí vino" está decidiendo el cierre: "Abriendo…" y sin otro toque. */
     decidiendoId: String? = null,
+    /**
+     * Fila de avisos (03/12/2026): con `soloChips` emite los chips de los plegados
+     * (sueltos, dentro del FlowRow de la pantalla); sin él, solo el abierto.
+     */
+    avisoAbierto: String? = null,
+    soloChips: Boolean = true,
+    onAlternar: (String) -> Unit = {},
 ) {
     val c = Sania.colors
     val acciones = recordarAcciones()
-    Column(Modifier.fillMaxWidth().padding(horizontal = Sania.dim.lg)) {
+    val ver: (String) -> Boolean = { id -> if (soloChips) avisoAbierto != id else avisoAbierto == id }
+    run {
         // ── Pendientes de agendar: derivaciones + exámenes internos (morado) ──
-        if (banners.derivaciones.isNotEmpty()) {
+        if (banners.derivaciones.isNotEmpty() && ver(AVISO_DERIVACIONES)) {
             val nExam = banners.derivaciones.count { it.esExamen }
-            val tituloBanner = if (nExam > 0)
-                "↗ ${banners.derivaciones.size} pendiente(s) de agendar"
-            else "↗ ${banners.derivaciones.size} derivación(es) pendiente(s)"
-            BannerColapsable(
-                titulo = tituloBanner,
+            val n = banners.derivaciones.size
+            val tituloBanner = if (nExam > 0) "$n por agendar"
+            else "$n derivaci${if (n == 1) "ón" else "ones"} por agendar"
+            Aviso(
+                icono = "↗", titulo = tituloBanner,
                 subtitulo = "Agenda en el área correspondiente (derivaciones y exámenes internos).",
-                colorFg = c.navy, colorBg = c.chipBg, colorBorde = c.navy,
-                abiertoInicial = true,
+                colorFg = c.navy, colorBg = c.chipBg,
+                abierto = !soloChips, onAlternar = { onAlternar(AVISO_DERIVACIONES) },
             ) {
                 banners.derivaciones.forEach { d ->
                     Row(
@@ -86,16 +94,16 @@ fun BannersAgendaUI(
                     }
                 }
             }
-            Spacer(Modifier.height(Sania.dim.sm))
         }
 
         // ── Citas vencidas sin cerrar (ámbar) ──
-        if (banners.vencidas.isNotEmpty()) {
-            BannerColapsable(
-                titulo = "⏰ ${banners.vencidas.size} cita(s) sin cerrar",
+        if (banners.vencidas.isNotEmpty() && ver(AVISO_VENCIDAS)) {
+            val n = banners.vencidas.size
+            Aviso(
+                icono = "⏰", titulo = "$n cita${if (n == 1) "" else "s"} sin cerrar",
                 subtitulo = "Pasaron de fecha y siguen pendientes. ¿El ${LocalTerminologiaPaciente.current.paciente} asistió?",
-                colorFg = c.pend, colorBg = c.pendBg, colorBorde = c.pend,
-                abiertoInicial = false,
+                colorFg = c.pend, colorBg = c.pendBg,
+                abierto = !soloChips, onAlternar = { onAlternar(AVISO_VENCIDAS) },
             ) {
                 banners.vencidas.forEach { cita ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -125,16 +133,16 @@ fun BannersAgendaUI(
                     }
                 }
             }
-            Spacer(Modifier.height(Sania.dim.sm))
         }
 
         // ── Próximas citas — mañana (azul) ──
-        if (banners.manana.isNotEmpty()) {
-            BannerColapsable(
-                titulo = "🔔 Próximas citas — mañana",
-                subtitulo = "${banners.manana.size} cita(s) programada(s) para mañana.",
-                colorFg = c.info, colorBg = c.infoBg, colorBorde = c.info,
-                abiertoInicial = false,
+        if (banners.manana.isNotEmpty() && ver(AVISO_MANANA)) {
+            val n = banners.manana.size
+            Aviso(
+                icono = "🔔", titulo = "Mañana · $n cita${if (n == 1) "" else "s"}",
+                subtitulo = "Próximas citas — $n programada${if (n == 1) "" else "s"} para mañana.",
+                colorFg = c.info, colorBg = c.infoBg,
+                abierto = !soloChips, onAlternar = { onAlternar(AVISO_MANANA) },
             ) {
                 banners.manana.forEach { item ->
                     val cita = item.cita
@@ -179,10 +187,14 @@ fun BannersAgendaUI(
                     }
                 }
             }
-            Spacer(Modifier.height(Sania.dim.sm))
         }
     }
 }
+
+const val AVISO_DERIVACIONES = "derivaciones"
+const val AVISO_VENCIDAS = "vencidas"
+const val AVISO_MANANA = "manana"
+const val AVISO_SIN_PROXIMA = "sin-proxima"
 
 /**
  * «📋 Sin próxima cita» (02/12/2026, igual que la web): cancelaron y no
@@ -195,6 +207,9 @@ fun BannerSinProximaCita(
     puedeQuitar: Boolean,
     onAgendar: (pe.saniape.app.data.staff.ItemSinProxima) -> Unit,
     onQuitar: (pe.saniape.app.data.staff.ItemSinProxima) -> Unit,
+    /** Fila de avisos: false = chip, true = abierto. */
+    abierto: Boolean = false,
+    onAlternar: () -> Unit = {},
 ) {
     if (datos.items.isEmpty()) return
     val c = Sania.colors
@@ -205,12 +220,12 @@ fun BannerSinProximaCita(
         canceladas.size.takeIf { it > 0 }?.let { "$it cancelaron y no reagendaron" },
         aMedias.size.takeIf { it > 0 }?.let { "$it con el tratamiento a medias" },
     ).joinToString(" · ")
-    Column(Modifier.fillMaxWidth().padding(horizontal = Sania.dim.lg)) {
-        BannerColapsable(
-            titulo = "📋 ${datos.total} ${if (datos.total == 1) "paciente" else "pacientes"} sin próxima cita",
+    run {
+        Aviso(
+            icono = "📋", titulo = "${datos.total} sin próxima cita",
             subtitulo = resumen,
-            colorFg = c.navy, colorBg = c.chipBg, colorBorde = c.navy,
-            abiertoInicial = false,
+            colorFg = c.navy, colorBg = c.chipBg,
+            abierto = abierto, onAlternar = onAlternar,
         ) {
             @Composable
             fun grupo(titulo: String, lista: List<pe.saniape.app.data.staff.ItemSinProxima>) {
@@ -244,41 +259,27 @@ fun BannerSinProximaCita(
                     modifier = Modifier.padding(top = 4.dp))
             }
         }
-        Spacer(Modifier.height(Sania.dim.sm))
     }
 }
 
+/** Plegado = chip; abierto = tarjeta a lo ancho con su lista (AvisosAgenda.kt). */
 @Composable
-private fun BannerColapsable(
+private fun Aviso(
+    icono: String,
     titulo: String,
     subtitulo: String,
     colorFg: androidx.compose.ui.graphics.Color,
     colorBg: androidx.compose.ui.graphics.Color,
-    colorBorde: androidx.compose.ui.graphics.Color,
-    abiertoInicial: Boolean,
+    abierto: Boolean,
+    onAlternar: () -> Unit,
     contenido: @Composable () -> Unit,
 ) {
-    val c = Sania.colors
-    var abierto by remember { mutableStateOf(abiertoInicial) }
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.md.dp))
-            .background(colorBg).border(1.dp, colorBorde.copy(alpha = 0.4f), RoundedCornerShape(Sania.shape.md.dp))
-            .padding(Sania.dim.md),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().clickable { abierto = !abierto },
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(titulo, color = colorFg, fontSize = Sania.txt.pequeno, fontWeight = FontWeight.Bold)
-                Text(subtitulo, color = c.textoSuave, fontSize = 11.sp)
-            }
-            Text(if (abierto) "▲" else "▼", color = colorFg, fontSize = 12.sp)
-        }
-        AnimatedVisibility(abierto) {
-            Column(Modifier.padding(top = Sania.dim.sm)) { contenido() }
-        }
+    if (!abierto) {
+        pe.saniape.app.ui.clinica.agenda.componentes.ChipAviso(icono, titulo, colorFg, colorBg, onAlternar)
+        return
+    }
+    pe.saniape.app.ui.clinica.agenda.componentes.TarjetaAviso(icono, titulo, subtitulo, colorFg, colorBg, onAlternar) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { contenido() }
     }
 }
 
