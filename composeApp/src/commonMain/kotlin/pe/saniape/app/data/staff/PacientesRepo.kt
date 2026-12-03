@@ -83,6 +83,8 @@ data class TratamientoPaciente(
     val unidadLabel: String? = null,     // "folículos", "piezas"… (del procedimiento)
     // ── Fisioterapia (M3/M4): renovar el paquete y "No volvió" ──
     val procedimientoId: String? = null,
+    /** El servicio programa sus sesiones (sesiones_auto): cada cuántos días. null = no. */
+    val serieIntervaloDias: Int? = null,
     /** Tamaño del paquete ORIGINAL (no null = se amplió): el "Nuevo paquete" lo repite. */
     val sesionesBase: Int? = null,
     /** Notas del tratamiento: de acá salen las ampliaciones (ampliacionesDeNotas). */
@@ -352,6 +354,9 @@ data class ProcedimientoRef(
     val controlesDias: List<Int> = emptyList(),
     /** 'Consulta' | 'Evaluación': el servicio de la cita de entrada (nunca se sugiere como plan). */
     val tipoCita: String? = null,
+    /** «Sesiones programadas»: el servicio agenda solo de la 2.ª en adelante cada N días. */
+    val sesionesAuto: Boolean = false,
+    val sesionesIntervaloDias: Int? = null,
 )
 
 /** Un profesional con sus especialidades (para filtrar servicios). */
@@ -635,7 +640,7 @@ object PacientesRepo {
             pagos_dev:pagos_tratamiento(sesion_id, monto),
             citas_estados:citas!citas_tratamiento_id_fkey(estado),
             ${TratamientoServicios.SELECT_LINEAS},
-            procedimiento:procedimientos(nombre, especialidad_id, modo_cobro, precio, unidad_label, especialidad:especialidades(nombre, usa_sesiones)),
+            procedimiento:procedimientos(nombre, especialidad_id, modo_cobro, precio, unidad_label, sesiones_auto, sesiones_intervalo_dias, especialidad:especialidades(nombre, usa_sesiones)),
             terapeuta:terapeutas(id, nombre, especialidades:terapeuta_especialidades(especialidad:especialidades(id, nombre)))
         )
     """
@@ -1823,6 +1828,7 @@ object PacientesRepo {
             .select(Columns.raw(
                 "id, nombre, precio, precio_paquete, especialidad_id, " +
                     "modo_cobro, unidad_label, precio_unitario_sugerido, controles_dias, tipo_cita, " +
+                    "sesiones_auto, sesiones_intervalo_dias, " +
                     "especialidad:especialidades(usa_sesiones), " +
                     "tarifarios:tarifario_paquetes(id, cantidad_sesiones, precio_total, estado)"
             )) {
@@ -1855,6 +1861,8 @@ object PacientesRepo {
                 controlesDias = (o["controles_dias"] as? JsonArray)
                     ?.mapNotNull { (it as? JsonPrimitive)?.content?.toIntOrNull() }.orEmpty(),
                 tipoCita = o.str("tipo_cita"),
+                sesionesAuto = o.bool("sesiones_auto") == true,
+                sesionesIntervaloDias = o.str("sesiones_intervalo_dias")?.toIntOrNull(),
             )
         }
     }
@@ -2183,6 +2191,7 @@ object PacientesRepo {
                 precioUnitario = t.dbl("precio_unitario"),
                 unidadLabel = procObj?.str("unidad_label"),
                 procedimientoId = t.str("procedimiento_id"),
+                serieIntervaloDias = procObj?.takeIf { it.bool("sesiones_auto") == true }?.str("sesiones_intervalo_dias")?.toIntOrNull(),
                 sesionesBase = t.int("sesiones_base"),
                 notas = t.str("notas"),
                 motivoPrecio = t.str("motivo_precio"),

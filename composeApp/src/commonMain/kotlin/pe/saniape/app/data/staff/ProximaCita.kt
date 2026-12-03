@@ -145,6 +145,8 @@ data class ResultadoPlan(
     val error: String?,
     /** Filas que ya estaban agendadas por un envío anterior: el servidor no las duplicó. */
     val yaExistian: Int = 0,
+    /** El servicio programa sus sesiones: cuántas agendó el servidor tras la 1.ª (03/12/2026). */
+    val serieCreadas: Int = 0,
 )
 
 /**
@@ -202,6 +204,7 @@ fun parsearFilasPlan(o: JsonObject?): List<FilaPlanSesion> = (o?.get("filas") as
 fun parsearResultadoPlan(o: JsonObject?, error: String? = null): ResultadoPlan = ResultadoPlan(
     creadas = o?.s("creadas")?.toDoubleOrNull()?.toInt() ?: 0,
     yaExistian = (o?.get("yaExistian") as? JsonArray)?.size ?: 0,
+    serieCreadas = o?.s("serieCreadas")?.toDoubleOrNull()?.toInt() ?: 0,
     fallidas = (o?.get("fallidas") as? JsonArray).orEmpty().mapNotNull { e ->
         val f = e as? JsonObject ?: return@mapNotNull null
         SesionNoAgendada(f.s("fecha") ?: return@mapNotNull null, (f.s("hora") ?: "").take(5), f.s("error") ?: "No se pudo agendar")

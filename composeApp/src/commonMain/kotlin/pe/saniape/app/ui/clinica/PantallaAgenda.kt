@@ -2072,6 +2072,7 @@ fun PantallaAgenda(
                     plan.tratamientoId, plan.nombre, plan.desde, plan.hora, plan.terapeutaId, plan.faltan,
                     // «La 1.ª sesión es hoy»: el día de la evaluación (si no pasó ya).
                     diaAtencion = cita.fecha.take(10).takeIf { it >= vm.hoy },
+                    serieIntervaloDias = plan.serieIntervaloDias,
                 )
             },
             // El MISMO «✓ Se realizó en esta visita» de la tarjeta (un solo camino,

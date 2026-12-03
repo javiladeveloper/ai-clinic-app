@@ -222,3 +222,16 @@ fun desdePlanTrasAtencion(hoy: String, fechaAtencion: String?, horario: List<Dia
  */
 fun esDeLaEspecialidad(especialidadTratamiento: String?, especialidadCita: String?): Boolean =
     especialidadCita.isNullOrBlank() || especialidadTratamiento.isNullOrBlank() || especialidadTratamiento == especialidadCita
+
+/**
+ * ¿El SERVICIO ya programa sus sesiones? (03/12/2026, gemelo de
+ * serieAutoDelServicio de lib/plan-tras-evaluacion.ts). Con «sesiones
+ * programadas» (sesiones_auto + intervalo) y plan Premium/Plus, al agendar se
+ * pide solo la 1.ª: el servidor programa las demás cada [intervalo] días. Así no
+ * se ofrece armar a mano unas fechas futuras que el servicio ya define.
+ * Devuelve el intervalo en días, o null si no aplica.
+ */
+fun serieAutoDelServicio(sesionesAuto: Boolean, intervaloDias: Int?, protocolosEnPlan: Boolean): Int? {
+    if (!protocolosEnPlan || !sesionesAuto) return null
+    return intervaloDias?.takeIf { it >= 1 }
+}

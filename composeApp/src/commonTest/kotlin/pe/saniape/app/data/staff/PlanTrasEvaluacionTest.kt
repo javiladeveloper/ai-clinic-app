@@ -216,4 +216,13 @@ class PlanTrasEvaluacionTest {
         assertEquals(listOf("Saldo"), chipsCobro(100.0, 40.0).map { it.etiqueta })
         assertEquals("150.5", textoMontoChip(150.5))
     }
+    // 03/12/2026: un servicio con «sesiones programadas» ya define las fechas
+    // futuras; al crear el plan solo se pide la 1.ª.
+    @Test fun serieDelServicio_soloConSesionesAutoYPlanQueLaIncluye() {
+        assertEquals(15, serieAutoDelServicio(sesionesAuto = true, intervaloDias = 15, protocolosEnPlan = true))
+        assertNull(serieAutoDelServicio(sesionesAuto = true, intervaloDias = 15, protocolosEnPlan = false))
+        assertNull(serieAutoDelServicio(sesionesAuto = false, intervaloDias = 15, protocolosEnPlan = true))
+        assertNull(serieAutoDelServicio(sesionesAuto = true, intervaloDias = null, protocolosEnPlan = true))
+        assertNull(serieAutoDelServicio(sesionesAuto = true, intervaloDias = 0, protocolosEnPlan = true))
+    }
 }

@@ -73,6 +73,8 @@ data class PlanCreadoTrasEvaluacion(
     val terapeutaId: String?,
     val desde: String,
     val hora: String,
+    /** El servicio programa sus sesiones cada N días: se agenda solo la 1.ª (03/12/2026). */
+    val serieIntervaloDias: Int? = null,
 )
 
 /**
@@ -263,6 +265,8 @@ fun HojaPlanTrasEvaluacion(
                 terapeutaId = v.terapeutaId,
                 desde = pe.saniape.app.data.staff.desdePlanTrasAtencion(pe.saniape.app.data.staff.hoyClinicaIso(), cita.fecha, horario),
                 hora = cita.hora.take(5).ifBlank { "09:00" },
+                serieIntervaloDias = pe.saniape.app.data.staff.serieAutoDelServicio(
+                    p.sesionesAuto, p.sesionesIntervaloDias, ctx.can("protocolos")),
             ), agendar)
         }
     }

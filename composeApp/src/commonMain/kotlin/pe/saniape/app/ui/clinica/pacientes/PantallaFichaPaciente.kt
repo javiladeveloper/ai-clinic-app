@@ -2107,7 +2107,12 @@ private fun PantallaFichaPacienteContenido(
             onCancelar = { crearSesionEn = null },
             onPlanEntero = { desde, hora, terId, faltan ->
                 crearSesionEn = null
-                planEnteroEn = PlanEnteroInicial(t.id, t.procedimiento, desde, hora, terId, faltan)
+                // Sin ninguna agendada todavía y con «sesiones programadas»: solo la 1.ª
+                // (el servidor programa la serie solo cuando queda exactamente una).
+                val serie = pe.saniape.app.data.staff.serieAutoDelServicio(
+                    t.serieIntervaloDias != null, t.serieIntervaloDias, ctx.can("protocolos"),
+                )?.takeIf { faltan >= t.totalSesiones }
+                planEnteroEn = PlanEnteroInicial(t.id, t.procedimiento, desde, hora, terId, faltan, serieIntervaloDias = serie)
             },
             onGuardar = { fecha, hora, dur, terapeutaId, estado, costo, notas, pago ->
                 crearSesionEn = null
@@ -2716,6 +2721,11 @@ internal data class PlanEnteroInicial(
      * (20/11/2026, gemelo de PlanEnteroAgendar web). null = no se ofrece.
      */
     val diaAtencion: String? = null,
+    /**
+     * El SERVICIO ya programa sus sesiones cada N días (serieAutoDelServicio,
+     * 03/12/2026): el modal pide solo la 1.ª y el servidor agenda las demás.
+     */
+    val serieIntervaloDias: Int? = null,
 )
 
 /** Un cobro que falló justo después de completar su sesión (para reintentarlo solo). */
@@ -4509,10 +4519,12 @@ internal fun ModalPlanEntero(
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
+    // El servicio ya programa sus sesiones: solo se elige la 1.ª (03/12/2026).
+    val serie = inicial.serieIntervaloDias
     var dias by remember { mutableStateOf(setOf(pe.saniape.app.data.staff.diaSemanaPlan(inicial.desde))) }
     var hora by remember { mutableStateOf(inicial.hora) }
     var desde by remember { mutableStateOf(inicial.desde) }
-    var cantidad by remember { mutableStateOf(inicial.faltan.toString()) }
+    var cantidad by remember { mutableStateOf(if (serie != null) "1" else inicial.faltan.toString()) }
     var primeraEseDia by remember { mutableStateOf(false) }
     var filas by remember { mutableStateOf<List<pe.saniape.app.data.staff.FilaPlanSesion>?>(null) }
     var trabajando by remember { mutableStateOf(false) }
@@ -4564,9 +4576,11 @@ internal fun ModalPlanEntero(
     // botón «Ver fechas» era un paso que nadie entendía). Cambiar el patrón cancela
     // el pedido anterior (LaunchedEffect), así una respuesta vieja no pisa la nueva.
     var errorFechas by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(dias, hora, desde, cantidad, primeraEseDia) {
+    // En serie el «patrón» es el día elegido: una sola fecha.
+    val diasEf = if (serie != null) setOf(pe.saniape.app.data.staff.diaSemanaPlan(desde)) else dias
+    LaunchedEffect(diasEf, hora, desde, cantidad, primeraEseDia) {
         filas = null; errorFechas = null
-        if (dias.isEmpty() || desde.isBlank() || hora.isBlank()) return@LaunchedEffect
+        if (diasEf.isEmpty() || desde.isBlank() || hora.isBlank()) return@LaunchedEffect
         kotlinx.coroutines.delay(350)
         trabajando = true
         try {
@@ -4581,7 +4595,7 @@ internal fun ModalPlanEntero(
             val restantes = total - (if (dia != null) 1 else 0)
             val desdePatron = if (dia != null && desde <= dia) pe.saniape.app.data.staff.sumarDiasIso(dia, 1) else desde
             val patron = if (restantes > 0) repo.previsualizarPlan(
-                inicial.tratamientoId, inicial.terapeutaId, hora, desdePatron, dias.toList().sorted(), restantes,
+                inicial.tratamientoId, inicial.terapeutaId, hora, desdePatron, diasEf.toList().sorted(), restantes,
             ) else pe.saniape.app.data.staff.ProximaCitaRepo.Previa.Ok(emptyList())
             val fallo = listOfNotNull(ese, patron).filterIsInstance<pe.saniape.app.data.staff.ProximaCitaRepo.Previa.Error>().firstOrNull()
             if (fallo != null) errorFechas = fallo.mensaje
@@ -4619,15 +4633,16 @@ internal fun ModalPlanEntero(
 
     val marcadas = filas?.count { it.incluida } ?: 0
     DialogoForm(
-        titulo = "Agendar las ${inicial.faltan} restantes",
+        titulo = if (serie != null) "Agendar la 1.ª sesión" else "Agendar las ${inicial.faltan} restantes",
         subtitulo = inicial.nombre,
         textoAccion = when {
             filas == null -> if (trabajando) "Armando las fechas…" else "Agendar"
             trabajando -> "Agendando…"
+            serie != null && inicial.faltan > 1 -> "Agendar la 1.ª (y ${inicial.faltan - 1} más solas)"
             marcadas == 1 -> "Agendar 1 sesión"
             else -> "Agendar $marcadas sesiones"
         },
-        accionHabilitada = !trabajando && dias.isNotEmpty() && filas != null && marcadas > 0,
+        accionHabilitada = !trabajando && diasEf.isNotEmpty() && filas != null && marcadas > 0,
         onCancelar = onCancelar,
         onAccion = {
             val actuales = filas
@@ -4639,8 +4654,11 @@ internal fun ModalPlanEntero(
                         inicial.tratamientoId, inicial.terapeutaId, elegidas, claveEnvio.para(inicial.tratamientoId, elegidas),
                     )
                     trabajando = false
-                    if (res.creadas > 0) pe.saniape.app.ui.Toaster.exito(
-                        if (res.creadas == 1) "Sesión agendada" else "${res.creadas} sesiones agendadas")
+                    if (res.creadas > 0) pe.saniape.app.ui.Toaster.exito(when {
+                        res.serieCreadas > 0 -> "1.ª sesión agendada y ${res.serieCreadas} más programadas por el servicio"
+                        res.creadas == 1 -> "Sesión agendada"
+                        else -> "${res.creadas} sesiones agendadas"
+                    })
                     if (res.yaExistian > 0) pe.saniape.app.ui.Toaster.exito(
                         if (res.yaExistian == 1) "1 ya estaba agendada: no se duplicó" else "${res.yaExistian} ya estaban agendadas: no se duplicaron")
                     if (res.fallidas.isNotEmpty()) pe.saniape.app.ui.Toaster.error(
@@ -4651,6 +4669,41 @@ internal fun ModalPlanEntero(
             }
         },
     ) {
+        if (serie != null) {
+            val restantes = inicial.faltan - 1
+            Text(
+                "📅 Este servicio ya programa sus sesiones. Elige solo la 1.ª" +
+                    if (restantes > 0) ": las otras $restantes se agendan solas cada $serie día${if (serie == 1) "" else "s"}, en días que atiendes." else ".",
+                color = c.texto, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp),
+            )
+            TarjetaForm(titulo = "La 1.ª sesión", icono = "📅") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) { EtqForm("Fecha de la 1.ª"); SelectorBoxFicha(desde) { mostrarFecha = true } }
+                    Column(Modifier.weight(1f)) {
+                        pe.saniape.app.ui.componentes.EtiquetaConAhora(
+                            onAhora = { a -> desde = a.fecha; hora = a.hora; filas = null },
+                        ) { EtqForm("Hora") }
+                        SelectorBoxFicha(hora12(hora)) { mostrarHora = true }
+                    }
+                }
+                inicial.diaAtencion?.let { dia ->
+                    val esHoy = dia == pe.saniape.app.data.staff.hoyClinicaIso()
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { primeraEseDia = !primeraEseDia; horasCambiadas = emptySet() },
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = primeraEseDia,
+                            onCheckedChange = { primeraEseDia = it; horasCambiadas = emptySet() },
+                            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = c.navy),
+                        )
+                        Text("La 1.ª sesión es ${if (esHoy) "hoy" else "ese día"} (${pe.saniape.app.ui.fechaDMA(dia)})",
+                            color = c.texto, fontSize = 13.sp)
+                    }
+                }
+            }
+        } else {
         Text(
             "Marca qué días de la semana viene y a qué hora: Sania arma las fechas y las revisas abajo antes de guardar.",
             color = c.texto, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp),
@@ -4708,10 +4761,11 @@ internal fun ModalPlanEntero(
                 Text("📅 $previo$frase", color = c.navy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
+        }
         Spacer(Modifier.height(12.dp))
         val lista = filas
         when {
-            dias.isEmpty() -> Text("Marca al menos un día de la semana.", color = c.error, fontSize = 12.sp)
+            diasEf.isEmpty() -> Text("Marca al menos un día de la semana.", color = c.error, fontSize = 12.sp)
             errorFechas != null -> Text(errorFechas.orEmpty(), color = c.error, fontSize = 12.sp)
             lista == null -> Text(if (trabajando) "Armando las fechas…" else "", color = c.textoSuave, fontSize = 12.sp)
             else -> TarjetaForm(
