@@ -349,6 +349,8 @@ internal fun SeccionCamposPaciente(d: JsonObject, onVolver: () -> Unit, onCambio
     val datos = carga.datos
     var editando by remember { mutableStateOf<JsonObject?>(null) }
     var ocultos by remember { mutableStateOf(d.o("config")?.textos("fichaOcultar")?.toSet() ?: emptySet()) }
+    // Alternativos activados (email, ocupación, fecha de ingreso, comportamiento): `ficha_mostrar`.
+    var mostrar by remember { mutableStateOf(d.o("config")?.textos("fichaMostrar")?.toSet() ?: emptySet()) }
     var guardandoOcultos by remember { mutableStateOf(false) }
     val items = datos?.objetos("items") ?: emptyList()
 
@@ -371,19 +373,28 @@ internal fun SeccionCamposPaciente(d: JsonObject, onVolver: () -> Unit, onCambio
             }
         }
         Tarjeta("Campos estándar del formulario") {
-            Ayuda("Apaga los que tu clínica no usa: dejan de aparecer al registrar pacientes. Lo ya guardado se conserva.")
+            Ayuda("Documento, nombre y teléfono van siempre arriba. Marca los demás que tu clínica usa: los desmarcados no aparecen al registrar pacientes. Lo ya guardado se conserva.")
             cat.objetos("camposFicha").forEach { cf ->
                 val k = cf.t("clave")
-                FilaInterruptor(cf.t("label"), cf.t("desc"), k !in ocultos, habilitado = !guardandoOcultos) { visible ->
-                    val antes = ocultos
-                    val nuevos = if (visible) ocultos - k else ocultos + k
-                    ocultos = nuevos
+                // Alternativo (porDefecto «oculto»): se ACTIVA; los demás se apagan.
+                val alternativo = cf.t("porDefecto") == "oculto"
+                val encendido = if (alternativo) k in mostrar else k !in ocultos
+                FilaInterruptor(cf.t("label"), cf.t("desc"), encendido, habilitado = !guardandoOcultos) { visible ->
+                    val antesO = ocultos; val antesM = mostrar
+                    if (alternativo) mostrar = if (visible) mostrar + k else mostrar - k
+                    else ocultos = if (visible) ocultos - k else ocultos + k
+                    val nuevosO = ocultos; val nuevosM = mostrar
                     guardandoOcultos = true
                     scope.launch {
                         val r = try {
-                            guardarAjuste { AjustesRepo.guardarSeccion("campos-estandar", buildJsonObject { put("ocultos", buildJsonArray { nuevos.forEach { add(JsonPrimitive(it)) } }) }) }
+                            guardarAjuste {
+                                AjustesRepo.guardarSeccion("campos-estandar", buildJsonObject {
+                                    put("ocultos", buildJsonArray { nuevosO.forEach { add(JsonPrimitive(it)) } })
+                                    put("mostrar", buildJsonArray { nuevosM.forEach { add(JsonPrimitive(it)) } })
+                                })
+                            }
                         } finally { guardandoOcultos = false }
-                        if (r.registrada) { Toaster.exito("Formulario actualizado"); onCambio() } else ocultos = antes
+                        if (r.registrada) { Toaster.exito("Formulario actualizado"); onCambio() } else { ocultos = antesO; mostrar = antesM }
                     }
                 }
             }

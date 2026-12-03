@@ -127,6 +127,10 @@ fun ModalNuevoPaciente(
     }
     var guardando by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Qué campos usa la clínica (03/12/2026): DNI, nombre y teléfono siempre; email,
+    // ocupación, fecha de ingreso y comportamiento solo si los activó (gemelo de la web).
+    var campos by remember { mutableStateOf(pe.saniape.app.data.staff.CamposFicha()) }
+    LaunchedEffect(Unit) { campos = pe.saniape.app.data.staff.CamposFichaRepo.cargar() }
 
     // ── Paciente DADO DE BAJA que vuelve (paridad con PacienteForm web) ──
     // Al escribir su documento se detecta su ficha de baja: sus datos se cargan
@@ -508,27 +512,32 @@ fun ModalNuevoPaciente(
             EtqForm("Sexo — opcional")
             SelectorSexo(sexo) { sexo = it }
 
+            if (campos.visible("email", email.isNotBlank())) {
             Spacer(Modifier.height(10.dp))
             EtqForm("Email — opcional")
             OutlinedTextField(colors = coloresCampoForm(), value = email, onValueChange = { email = it },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth())
+            }
 
+            val verOcupacion = campos.visible("ocupacion", ocupacion.isNotBlank())
+            val verTallaPeso = campos.visible("talla_peso")
+            if (verOcupacion || verTallaPeso) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(2f)) {
+                if (verOcupacion) Column(Modifier.weight(2f)) {
                     EtqForm("Ocupación")
                     OutlinedTextField(colors = coloresCampoForm(), value = ocupacion, onValueChange = { ocupacion = it },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
-                Column(Modifier.weight(1f)) {
+                if (verTallaPeso) Column(Modifier.weight(1f)) {
                     EtqForm("Talla (cm)")
                     OutlinedTextField(colors = coloresCampoForm(), value = talla,
                         onValueChange = { talla = it.filter { ch -> ch.isDigit() }.take(3) },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth())
                 }
-                Column(Modifier.weight(1f)) {
+                if (verTallaPeso) Column(Modifier.weight(1f)) {
                     EtqForm("Peso (kg)")
                     OutlinedTextField(colors = coloresCampoForm(), value = peso,
                         onValueChange = { peso = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
@@ -536,9 +545,10 @@ fun ModalNuevoPaciente(
                         modifier = Modifier.fillMaxWidth())
                 }
             }
+            }
 
             // Solo al CREAR: una ficha de baja que se reactiva conserva su ingreso.
-            if (!reactivando) {
+            if (!reactivando && campos.visible("fecha_ingreso")) {
                 Spacer(Modifier.height(10.dp))
                 CampoFechaIngreso(fecha = fechaIngreso, onCambio = { fechaIngreso = it }, habilitado = !guardando)
             }
@@ -564,6 +574,7 @@ fun ModalNuevoPaciente(
             onChange = { apoderado = it },
         )
 
+        if (campos.visible("comportamiento", flag != "verde")) {
         Spacer(Modifier.height(12.dp))
         TarjetaForm(titulo = "Comportamiento", icono = "🚦") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -587,6 +598,7 @@ fun ModalNuevoPaciente(
                     }
                 }
             }
+        }
         }
 
         Spacer(Modifier.height(12.dp))
