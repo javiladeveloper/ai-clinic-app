@@ -330,12 +330,15 @@ fun PantallaInicioStaff(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Sania.dim.lg),
             ) {
                 item {
+                    // 🎄 Navidad, sutil: el 👋 pasa a 🎄, «¡Felices fiestas!» y una guirnalda finita.
+                    val navidad by androidx.compose.runtime.produceState(false) { value = pe.saniape.app.data.staff.TemporadaRepo.navidad() }
                     Column {
                         Text(
-                            if (primerNombre != null) "Hola, $primerNombre 👋" else "Hola 👋",
+                            if (primerNombre != null) "Hola, $primerNombre ${if (navidad) "🎄" else "👋"}" else "Hola ${if (navidad) "🎄" else "👋"}",
                             color = c.texto, fontSize = Sania.txt.titulo, fontWeight = FontWeight.Bold,
                         )
-                        Text(fechaHumanaHoy(), color = c.textoSuave, fontSize = Sania.txt.pequeno)
+                        Text(fechaHumanaHoy() + if (navidad) " · ¡Felices fiestas!" else "", color = c.textoSuave, fontSize = Sania.txt.pequeno)
+                        if (navidad) GuirnaldaNavidad(colorCable = c.textoSuave, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
 
