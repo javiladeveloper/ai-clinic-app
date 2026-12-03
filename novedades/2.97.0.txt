@@ -1,0 +1,4 @@
+Pacientes sin próxima cita en la agenda.
+---
+• 📋 En la agenda, «Sin próxima cita»: quienes cancelaron y no reagendaron y quienes dejaron el tratamiento a medias, con WhatsApp ya escrito y «📅 Agendar».
+• 📅 Al cancelar una cita puedes «Cambiar fecha» en vez de cancelarla.
