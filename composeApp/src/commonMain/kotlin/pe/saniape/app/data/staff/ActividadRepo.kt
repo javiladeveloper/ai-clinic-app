@@ -85,7 +85,7 @@ fun filtrarMovimientos(
 /** "01:49" en hora de Lima a partir de un instante ISO. Si no se entiende, vacío. */
 fun horaDeMovimiento(iso: String): String = runCatching {
     val t = Instant.parse(iso).toLocalDateTime(ZONA_CLINICA)
-    "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+    pe.saniape.app.data.horaEnFormato(t.hour, t.minute)
 }.getOrDefault("")
 
 /** "2026-10-08" (día de Lima) de un instante ISO. */

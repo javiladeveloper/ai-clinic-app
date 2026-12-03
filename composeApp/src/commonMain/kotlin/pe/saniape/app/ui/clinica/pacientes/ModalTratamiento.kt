@@ -2017,7 +2017,7 @@ fun ModalEditarConsulta(
     if (mostrarHoraCita) {
         val p = hora.split(":")
         val estadoP = androidx.compose.material3.rememberTimePickerState(
-            initialHour = p.getOrNull(0)?.toIntOrNull() ?: 9, initialMinute = p.getOrNull(1)?.toIntOrNull() ?: 0, is24Hour = false)
+            initialHour = p.getOrNull(0)?.toIntOrNull() ?: 9, initialMinute = p.getOrNull(1)?.toIntOrNull() ?: 0, is24Hour = pe.saniape.app.data.FormatoHora.es24)
         androidx.compose.material3.DatePickerDialog(
             onDismissRequest = { mostrarHoraCita = false },
             confirmButton = {

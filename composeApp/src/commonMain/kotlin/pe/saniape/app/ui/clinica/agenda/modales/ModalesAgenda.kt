@@ -705,7 +705,7 @@ fun ModalEditarCita(
     }
     if (mostrarHora) {
         val p = hora.split(":")
-        val estado = rememberTimePickerState(p.getOrNull(0)?.toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, false)
+        val estado = rememberTimePickerState(p.getOrNull(0)?.toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, pe.saniape.app.data.FormatoHora.es24)
         DatePickerDialog(
             onDismissRequest = { mostrarHora = false },
             confirmButton = {
@@ -852,7 +852,7 @@ fun ModalPasarEvaluacion(cita: CitaStaff, onCancelar: () -> Unit, onElegir: (fec
     }
     if (mostrarHora) {
         val p = hora.split(":")
-        val estado = rememberTimePickerState(p.getOrNull(0)?.toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, false)
+        val estado = rememberTimePickerState(p.getOrNull(0)?.toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, pe.saniape.app.data.FormatoHora.es24)
         DatePickerDialog(
             onDismissRequest = { mostrarHora = false },
             confirmButton = { TextButton(onClick = { hora = "${estado.hour.toString().padStart(2, '0')}:${estado.minute.toString().padStart(2, '0')}"; mostrarHora = false }) { Text("Aceptar", color = c.navy) } },

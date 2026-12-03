@@ -25,7 +25,8 @@ object StaffContextoRepo {
 
     /** Último contexto cargado (null si aún no se cargó o no es staff). */
     var actual: ContextoStaff? = null
-        private set
+        // Con el contexto llega el formato de hora de la clínica; al salir vuelve a 12 h.
+        private set(v) { field = v; pe.saniape.app.data.FormatoHora.fijar(v?.formatoHora) }
 
     private suspend fun token(): String? = Supabase.client.auth.currentSessionOrNull()?.accessToken
 
@@ -311,6 +312,8 @@ object StaffContextoRepo {
             pais = paisValidoONull(o.str("pais")) ?: PAIS_POR_DEFECTO,
             // Ajuste por clínica, apagado por defecto: sin el campo → false (como siempre).
             abonoPaqueteAgenda = o.bool("abonoPaqueteAgenda"),
+            // 🕐 Formato de hora (aditivo): sin el campo → 12 h, como siempre.
+            formatoHora = pe.saniape.app.data.FormatoHora.leer(o.str("formatoHora")),
         )
     }
 

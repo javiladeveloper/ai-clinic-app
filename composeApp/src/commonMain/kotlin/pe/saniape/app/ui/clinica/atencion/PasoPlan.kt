@@ -635,7 +635,7 @@ internal fun SelectorFechaHora(
     }
     if (mostrarHora) {
         val p = hora.split(":")
-        val estado = rememberTimePickerState(p.getOrNull(0)?.toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, false)
+        val estado = rememberTimePickerState(p.getOrNull(0)?.toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, pe.saniape.app.data.FormatoHora.es24)
         DatePickerDialog(
             onDismissRequest = { mostrarHora = false },
             confirmButton = {

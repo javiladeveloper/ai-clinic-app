@@ -340,7 +340,7 @@ fun horaTriajeHoy(t: TriajeDeHoyApp): String? =
 
 /** " (09:15 · Lic. Ana Ruiz)" o "" si no vino ni hora ni quién. */
 private fun detalleTriajeHoy(t: TriajeDeHoyApp): String {
-    val detalle = listOfNotNull(horaTriajeHoy(t), t.registradoPor?.trim()?.takeIf { it.isNotEmpty() })
+    val detalle = listOfNotNull(horaTriajeHoy(t)?.let { pe.saniape.app.data.horaEnFormato(it) }, t.registradoPor?.trim()?.takeIf { it.isNotEmpty() })
     return if (detalle.isNotEmpty()) " (${detalle.joinToString(" · ")})" else ""
 }
 

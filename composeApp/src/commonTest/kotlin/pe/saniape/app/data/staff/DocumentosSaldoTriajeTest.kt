@@ -87,8 +87,8 @@ class DocumentosSaldoTriajeTest {
             mapOf("presion_sistolica" to "120", "presion_diastolica" to "80", "temperatura" to "36.5", "peso" to "70"),
             vitalesDeTriajeHoy(t),
         )
-        assertEquals("Del triaje de hoy (09:15 · Lic. Ana Ruiz)", avisoTriajeHoy(t))
-        assertEquals("Usar triaje de hoy (09:15 · Lic. Ana Ruiz)", botonUsarTriajeHoy(t))
+        assertEquals("Del triaje de hoy (9:15 a. m. · Lic. Ana Ruiz)", avisoTriajeHoy(t))
+        assertEquals("Usar triaje de hoy (9:15 a. m. · Lic. Ana Ruiz)", botonUsarTriajeHoy(t))
         assertNotNull(triajeDeHoyAplicable(d))
         // Al abrir NO se copia nada ni queda nada por guardar.
         val b = borradorDesde(d)

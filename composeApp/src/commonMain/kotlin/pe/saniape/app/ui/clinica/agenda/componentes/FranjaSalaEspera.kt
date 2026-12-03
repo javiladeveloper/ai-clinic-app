@@ -107,7 +107,7 @@ fun FranjaSalaEspera(
                 g.enConsulta.forEach { f ->
                     FilaFranja(
                         etiqueta = "En consulta:", colorEtiqueta = c.purple,
-                        texto = f.paciente + (horaDelInstante(f.consultaAt, zona)?.let { " · desde $it" } ?: ""),
+                        texto = f.paciente + (horaDelInstante(f.consultaAt, zona)?.let { " · desde ${pe.saniape.app.data.horaEnFormato(it)}" } ?: ""),
                         boton = botonDe(f, EstadoSala.EN_CONSULTA), principal = false, moviendo = f.citaId in moviendo,
                         menu = menuDe(f), conVolver = true,
                         onBoton = { onBoton(f, it) }, onAccionSala = { onAccionSala(f, it) },

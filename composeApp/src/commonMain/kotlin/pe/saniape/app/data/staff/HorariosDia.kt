@@ -62,10 +62,11 @@ fun rangoDelDia(tramos: List<Tramo>): Tramo {
     return Tramo(ini / 60 * 60, (fin + 59) / 60 * 60)
 }
 
-/** 990 → «4:30 p. m.»; con [corta], «4:30». */
+/** 990 → «4:30 p. m.»; con [corta], «4:30». En 24 h (FormatoHora): «16:30» las dos. */
 fun horaDeMin(min: Int, corta: Boolean = false): String {
     val h24 = (min / 60) % 24
     val m = min % 60
+    if (pe.saniape.app.data.FormatoHora.es24) return pe.saniape.app.data.horaEnFormato(h24, m)
     val h12 = if (h24 % 12 == 0) 12 else h24 % 12
     val base = "$h12:${m.toString().padStart(2, '0')}"
     return if (corta) base else "$base ${if (h24 < 12) "a. m." else "p. m."}"

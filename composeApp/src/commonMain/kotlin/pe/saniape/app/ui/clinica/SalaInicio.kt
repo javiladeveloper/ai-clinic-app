@@ -61,7 +61,7 @@ fun TarjetaSalaInicio(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(g.nombre, color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 g.enConsulta.forEach { f ->
-                    val desde = horaDelInstante(f.consultaAt, zona)
+                    val desde = horaDelInstante(f.consultaAt, zona)?.let { pe.saniape.app.data.horaEnFormato(it) }
                     Text(
                         buildAnnotatedString {
                             withStyle(SpanStyle(color = c.purple, fontWeight = FontWeight.Bold)) { append("En consulta: ") }

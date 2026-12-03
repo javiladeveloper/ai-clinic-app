@@ -819,7 +819,7 @@ private fun Burbuja(m: MensajeSani) {
 private fun horaCortaSani(iso: String): String {
     val t = pe.saniape.app.data.staff.parsearInstante(iso) ?: return ""
     val ldt = t.toLocalDateTime(pe.saniape.app.data.staff.ZONA_CLINICA)
-    val hhmm = "${ldt.hour.toString().padStart(2, '0')}:${ldt.minute.toString().padStart(2, '0')}"
+    val hhmm = pe.saniape.app.data.horaEnFormato(ldt.hour, ldt.minute)
     val hoy = hoyClinicaIso()
     return if (ldt.date.toString() == hoy) hhmm else "${ldt.dayOfMonth.toString().padStart(2, '0')}/${ldt.monthNumber.toString().padStart(2, '0')} $hhmm"
 }

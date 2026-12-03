@@ -6,22 +6,14 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 /**
- * Formatea una hora guardada en 24h ("HH:mm" o "HH:mm:ss") a 12h con AM/PM compacto
- * (ej. "10:25" → "10:25 AM", "14:00" → "2:00 PM"). Igual que horaHumana de la web.
+ * Una hora guardada en 24h ("HH:mm" o "HH:mm:ss") en el FORMATO DE LA CLÍNICA
+ * (data/FormatoHora.kt): «2:00 p. m.» en 12 h o «14:00» en 24 h, igual que
+ * horaHumana de la web. Antes decía «2:00 PM» y no seguía el ajuste (03/12/2026).
  * La BD siempre guarda 24h; esto es solo presentación.
  */
 fun hora12(hora24: String?): String {
     if (hora24.isNullOrBlank()) return "—"
-    val partes = hora24.split(":")
-    val h = partes.getOrNull(0)?.toIntOrNull() ?: return hora24.take(5)
-    val m = partes.getOrNull(1)?.toIntOrNull() ?: 0
-    val sufijo = if (h < 12) "AM" else "PM"
-    val h12 = when {
-        h == 0 -> 12
-        h > 12 -> h - 12
-        else -> h
-    }
-    return "$h12:${m.toString().padStart(2, '0')} $sufijo"
+    return pe.saniape.app.data.horaEnFormato(hora24)
 }
 
 /**

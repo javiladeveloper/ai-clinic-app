@@ -460,12 +460,12 @@ private fun FilaArqueo(rotulo: String, detalle: String?, valor: String) {
 /** Timestamp (UTC) → "14:05" en la hora de la clínica. */
 internal fun horaFin(ts: String): String = runCatching {
     val t = kotlinx.datetime.Instant.parse(ts).toLocalDateTime(pe.saniape.app.data.staff.ZONA_CLINICA)
-    "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+    pe.saniape.app.data.horaEnFormato(t.hour, t.minute)
 }.getOrDefault("—")
 
 /** Timestamp (UTC) → "8 oct, 19:40" en la hora de la clínica. */
 internal fun fechaHoraFin(ts: String): String = runCatching {
     val t = kotlinx.datetime.Instant.parse(ts).toLocalDateTime(pe.saniape.app.data.staff.ZONA_CLINICA)
-    "${fechaCortaFin(t.date.toString())}, ${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+    "${fechaCortaFin(t.date.toString())}, ${pe.saniape.app.data.horaEnFormato(t.hour, t.minute)}"
 }.getOrDefault(ts)
 

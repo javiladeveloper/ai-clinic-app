@@ -66,7 +66,8 @@ class CampaniasActividadPlanTest {
         assertEquals(1, filtrarMovimientos(det, null, TipoActividad.PACIENTES, "").size)
         assertEquals(2, filtrarMovimientos(det, null, null, "123").size)
         assertEquals(1, filtrarMovimientos(det, "Beto", null, "luis").size)
-        assertEquals("13:49", horaDeMovimiento("2026-10-08T18:49:00Z"))
+        // En el formato de la clínica (12 h por defecto; 24 h → «13:49», ver FormatoHoraTest).
+        assertEquals("1:49 p. m.", horaDeMovimiento("2026-10-08T18:49:00Z"))
         assertEquals("2026-10-08", diaDeMovimiento("2026-10-08T18:49:00Z"))
         assertEquals("LP", inicialesActividad("Dr. Luis Pérez"))
         assertEquals("S", inicialesActividad("(sistema)"))

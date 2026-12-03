@@ -211,5 +211,5 @@ private fun decimalCampo(n: Double): String = decimal(n)
 /** "09:12" en la zona de la clínica. */
 private fun horaClinica(i: kotlinx.datetime.Instant): String {
     val l = i.toLocalDateTime(ZONA_CLINICA)
-    return "${l.hour.toString().padStart(2, '0')}:${l.minute.toString().padStart(2, '0')}"
+    return pe.saniape.app.data.horaEnFormato(l.hour, l.minute)
 }

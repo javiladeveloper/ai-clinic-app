@@ -216,7 +216,7 @@ fun DialogoHora(horaInicial: String, onElegir: (String) -> Unit, onCerrar: () ->
     val estadoP = androidx.compose.material3.rememberTimePickerState(
         initialHour = partes.getOrNull(0)?.toIntOrNull() ?: 9,
         initialMinute = partes.getOrNull(1)?.toIntOrNull() ?: 0,
-        is24Hour = false,
+        is24Hour = pe.saniape.app.data.FormatoHora.es24,
     )
     androidx.compose.material3.DatePickerDialog(
         onDismissRequest = onCerrar,

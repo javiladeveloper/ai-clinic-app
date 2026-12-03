@@ -275,6 +275,8 @@ data class ContextoStaff(
      * sesión ya atendida, como decidió DALU el 2026-10-14.
      */
     val abonoPaqueteAgenda: Boolean = false,
+    /** 🕐 Formato de hora de la clínica ('12h' | '24h', web 03/12/2026). Servidor viejo → 12 h. */
+    val formatoHora: String = pe.saniape.app.data.FormatoHora.DOCE,
 ) {
     /** Permiso granular (mismo significado que puede() en la web). */
     fun puede(key: String): Boolean = when (key) {

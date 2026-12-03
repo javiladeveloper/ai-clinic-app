@@ -643,7 +643,7 @@ fun PantallaCrearCita(
         val estado = rememberTimePickerState(
             initialHour = partes.getOrNull(0)?.toIntOrNull() ?: 9,
             initialMinute = partes.getOrNull(1)?.toIntOrNull() ?: 0,
-            is24Hour = false,   // selector en formato 12h (AM/PM); se guarda igual en 24h
+            is24Hour = pe.saniape.app.data.FormatoHora.es24,   // el formato de la clínica; se guarda igual en 24h
         )
         DatePickerDialog(
             onDismissRequest = { mostrarHora = false },
