@@ -46,6 +46,8 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
     var citas by mutableStateOf<List<CitaStaff>>(emptyList()); private set   // crudas del día
     var especialidades by mutableStateOf<List<EspecialidadRef>>(emptyList()); private set
     var banners by mutableStateOf<BannersAgenda?>(null); private set
+    /** «📋 Sin próxima cita» (lo calcula la web; solo quien agenda). */
+    var sinProxima by mutableStateOf<pe.saniape.app.data.staff.SinProxima?>(null); private set
     var accionando by mutableStateOf(false); private set
     var mensaje by mutableStateOf<String?>(null); private set
 
@@ -1166,6 +1168,25 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
         banners = runCatching {
             AgendaBanners.cargar(hoy, mananaIso(hoy), ctx.miTerapeutaId, ctx.esGestor)
         }.getOrNull()
+        if (ctx.puede("agendar")) {
+            // Sin red se conserva lo que había (no parpadea a vacío).
+            pe.saniape.app.data.staff.SinProximaRepo.cargar(hoy, pe.saniape.app.data.staff.SedeActiva.filtro)
+                ?.let { sinProxima = it }
+        }
+    }
+
+    /** «Quitar» del panel Sin próxima cita: sale al toque; si el servidor falla, se avisa y vuelve. */
+    fun quitarSinProxima(item: pe.saniape.app.data.staff.ItemSinProxima) {
+        val antes = sinProxima ?: return
+        sinProxima = antes.copy(items = antes.items.filter { it.refId != item.refId }, total = (antes.total - 1).coerceAtLeast(0))
+        viewModelScope.launch {
+            if (pe.saniape.app.data.staff.SinProximaRepo.quitar(item)) {
+                pe.saniape.app.ui.Toaster.exito(if (item.esCancelada) "Quitado de la lista" else "Quitado hasta su próxima atención")
+            } else {
+                sinProxima = antes
+                pe.saniape.app.ui.Toaster.error("No se pudo quitar. Intenta de nuevo.")
+            }
+        }
     }
 
     /** Recarga las citas según el modo actual (lista paginada vs día). */

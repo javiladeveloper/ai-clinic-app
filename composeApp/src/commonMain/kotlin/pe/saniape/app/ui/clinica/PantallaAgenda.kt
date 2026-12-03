@@ -958,6 +958,34 @@ fun PantallaAgenda(
                     }
                 }
 
+                // 📋 Sin próxima cita (cancelaron y no reagendaron + tratamientos a medias;
+                // lo calcula la web, igual que su panel). Solo quien agenda.
+                vm.sinProxima?.takeIf { it.items.isNotEmpty() && vm.busqueda.isBlank() && ctx.puede("agendar") }?.let { sp ->
+                    item {
+                        BannerSinProximaCita(
+                            datos = sp,
+                            puedeQuitar = true,
+                            onQuitar = { vm.quitarSinProxima(it) },
+                            // «📅 Agendar»: la cita nueva prellenada como la cancelada o como
+                            // la siguiente sesión del plan; la fecha la elige recepción.
+                            onAgendar = { it ->
+                                val hoyClin = pe.saniape.app.data.staff.hoyClinicaIso()
+                                val fecha = pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, hoyClin)
+                                prefillEval = PrefillCita(
+                                    tipo = pe.saniape.app.data.staff.tipoParaAgendar(it),
+                                    pacienteId = it.pacienteId, pacienteNombre = it.pacienteNombre,
+                                    fecha = fecha,
+                                    hora = it.hora ?: pe.saniape.app.data.staff.horaInicialNuevaCita(fecha, hoyClin, pe.saniape.app.ui.proximaHoraEnPunto()),
+                                    terapeutaId = it.terapeutaId,
+                                    especialidadId = it.especialidadId,
+                                    tratamientoId = it.tratamientoId,
+                                    sedeId = it.sedeId,
+                                )
+                            },
+                        )
+                    }
+                }
+
                 // Aviso de citas sin profesional asignado (origen web sin terapeuta).
                 if (vm.citasSinProfesional.isNotEmpty()) {
                     item {
@@ -1554,6 +1582,9 @@ fun PantallaAgenda(
             cita = cita, accion = accion,
             onCancelar = { confirmar = null },
             onConfirmar = { confirmar = null; vm.ejecutar(accion, cita) },
+            onCambiarFecha = { confirmar = null; editar = cita }.takeIf {
+                accion == AccionCita.Cancelar && ctx.puede("citas") && (cita.estado == "Pendiente" || cita.estado == "Confirmada")
+            },
         )
     }
     editar?.let { cita ->

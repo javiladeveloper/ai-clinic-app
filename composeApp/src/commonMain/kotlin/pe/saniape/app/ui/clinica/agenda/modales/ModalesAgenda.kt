@@ -619,7 +619,15 @@ private fun ChipAtajo(texto: String, color: androidx.compose.ui.graphics.Color, 
 
 /** Confirmación antes de cancelar/revertir (evita miss-clicks, como la web). */
 @Composable
-fun ConfirmacionAccion(cita: CitaStaff, accion: AccionCita, onCancelar: () -> Unit, onConfirmar: () -> Unit) {
+fun ConfirmacionAccion(
+    cita: CitaStaff, accion: AccionCita, onCancelar: () -> Unit, onConfirmar: () -> Unit,
+    /**
+     * «📅 Cambiar fecha» al CANCELAR (02/12/2026, igual que la web): si el paciente
+     * solo no puede ese día, mover la cita es mejor que cancelarla (el 73 % de las
+     * cancelaciones no tenía otra cita en dos semanas). null = no se ofrece.
+     */
+    onCambiarFecha: (() -> Unit)? = null,
+) {
     val c = Sania.colors
     val esCancelar = accion == AccionCita.Cancelar
     AlertDialog(
@@ -628,7 +636,8 @@ fun ConfirmacionAccion(cita: CitaStaff, accion: AccionCita, onCancelar: () -> Un
         text = {
             Text(
                 if (esCancelar) {
-                    if (cita.tipo == "Sesión") "Se eliminará la sesión vinculada." else "La cita quedará como cancelada y, si estaba cobrada, el cobro se anula."
+                    (if (cita.tipo == "Sesión") "Se eliminará la sesión vinculada." else "La cita quedará como cancelada y, si estaba cobrada, el cobro se anula.") +
+                        (if (onCambiarFecha != null) " Si solo no puede ese día, mejor cámbiala de fecha." else "")
                 // "Cobrar ≠ atender": revertir ya NO toca el cobro (servidor, 2026-10-08).
                 } else "Volverá a confirmada para poder completarla. El cobro no se toca.",
                 color = c.texto, fontSize = Sania.txt.cuerpo,
@@ -640,7 +649,14 @@ fun ConfirmacionAccion(cita: CitaStaff, accion: AccionCita, onCancelar: () -> Un
                     color = if (esCancelar) c.error else c.pend, fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onCancelar) { Text("No", color = c.textoSuave) } },
+        dismissButton = {
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = onCancelar) { Text("No", color = c.textoSuave) }
+                if (esCancelar && onCambiarFecha != null) {
+                    TextButton(onClick = onCambiarFecha) { Text("📅 Cambiar fecha", color = c.navy, fontWeight = FontWeight.Bold) }
+                }
+            }
+        },
         containerColor = c.superficie,
     )
 }

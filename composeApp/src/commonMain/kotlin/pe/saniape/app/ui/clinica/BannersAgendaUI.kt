@@ -184,6 +184,70 @@ fun BannersAgendaUI(
     }
 }
 
+/**
+ * «📋 Sin próxima cita» (02/12/2026, igual que la web): cancelaron y no
+ * reagendaron + tratamiento a medias. Lo calcula la web; aquí se muestra.
+ * Cada fila: 💬 WhatsApp ya escrito · 📅 Agendar · Quitar.
+ */
+@Composable
+fun BannerSinProximaCita(
+    datos: pe.saniape.app.data.staff.SinProxima,
+    puedeQuitar: Boolean,
+    onAgendar: (pe.saniape.app.data.staff.ItemSinProxima) -> Unit,
+    onQuitar: (pe.saniape.app.data.staff.ItemSinProxima) -> Unit,
+) {
+    if (datos.items.isEmpty()) return
+    val c = Sania.colors
+    val acciones = recordarAcciones()
+    val canceladas = datos.items.filter { it.esCancelada }
+    val aMedias = datos.items.filter { !it.esCancelada }
+    val resumen = listOfNotNull(
+        canceladas.size.takeIf { it > 0 }?.let { "$it cancelaron y no reagendaron" },
+        aMedias.size.takeIf { it > 0 }?.let { "$it con el tratamiento a medias" },
+    ).joinToString(" · ")
+    Column(Modifier.fillMaxWidth().padding(horizontal = Sania.dim.lg)) {
+        BannerColapsable(
+            titulo = "📋 ${datos.total} ${if (datos.total == 1) "paciente" else "pacientes"} sin próxima cita",
+            subtitulo = resumen,
+            colorFg = c.navy, colorBg = c.chipBg, colorBorde = c.navy,
+            abiertoInicial = false,
+        ) {
+            @Composable
+            fun grupo(titulo: String, lista: List<pe.saniape.app.data.staff.ItemSinProxima>) {
+                if (lista.isEmpty()) return
+                Text("${titulo.uppercase()} · ${lista.size}", color = c.textoSuave, fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+                lista.forEach { it ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(it.pacienteNombre, color = c.texto, fontSize = Sania.txt.pequeno, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            pe.saniape.app.data.staff.detalleSinProxima(it, { f -> pe.saniape.app.ui.fechaHumana(f) }, { h -> hora12(h) }),
+                            color = c.textoSuave, fontSize = 12.sp,
+                        )
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            it.telefono?.takeIf { t -> t.isNotBlank() }?.let { tel ->
+                                pe.saniape.app.data.staff.enlaceWhatsAppSede(tel, it.mensaje)?.let { url ->
+                                    MiniBoton("💬 WhatsApp", androidx.compose.ui.graphics.Color(0xFF128C7E)) { acciones.abrirUrl(url) }
+                                }
+                            }
+                            MiniBoton("📅 Agendar", c.navy) { onAgendar(it) }
+                            if (puedeQuitar) MiniBoton("Quitar", c.textoSuave) { onQuitar(it) }
+                        }
+                    }
+                }
+            }
+            grupo("Cancelaron y no reagendaron", canceladas)
+            grupo("Tratamiento a medias", aMedias)
+            if (datos.total > datos.items.size) {
+                Text("Se muestran los ${datos.items.size} más recientes de ${datos.total}.", color = c.textoSuave, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Spacer(Modifier.height(Sania.dim.sm))
+    }
+}
+
 @Composable
 private fun BannerColapsable(
     titulo: String,
