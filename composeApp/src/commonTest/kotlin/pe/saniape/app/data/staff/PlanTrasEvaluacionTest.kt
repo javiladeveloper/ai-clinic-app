@@ -70,8 +70,18 @@ class PlanTrasEvaluacionTest {
     fun precioDePaqueteYSuelta() {
         assertEquals(PlanPrellenado(MODALIDAD_PAQUETE, 10), planPrellenado(magneto))
         assertEquals(350.0, listaDelPlan(magneto, MODALIDAD_PAQUETE, 10))
-        assertEquals(PlanPrellenado(MODALIDAD_SUELTA, 10), planPrellenado(masaje))
-        assertEquals(70.0, listaDelPlan(masaje, MODALIDAD_SUELTA, 10))
+        // Jonathan 03/12/2026: «por sesión por defecto siempre se pone 10… debería ser 1».
+        assertEquals(PlanPrellenado(MODALIDAD_SUELTA, 1), planPrellenado(masaje))
+        assertEquals(70.0, listaDelPlan(masaje, MODALIDAD_SUELTA, 1))
+    }
+
+    @Test
+    fun alCambiarCobroPorSesionEsUnoYPaqueteVuelveAlCatalogo() {
+        assertEquals("1", sesionesAlCambiarCobro(fisio, MODALIDAD_SUELTA, "10"))
+        assertEquals("10", sesionesAlCambiarCobro(fisio, MODALIDAD_PAQUETE, "1"))
+        assertEquals("6", sesionesAlCambiarCobro(ServicioDelPlan("x", tarifarios = listOf(6 to 300.0)), MODALIDAD_PAQUETE, "1"))
+        assertEquals("10", sesionesAlCambiarCobro(masaje, MODALIDAD_PAQUETE, ""))
+        assertEquals("8", sesionesAlCambiarCobro(fisio, MODALIDAD_PAQUETE, "8"))
     }
 
     // ── valoresDelPlan ──

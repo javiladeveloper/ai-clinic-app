@@ -50,6 +50,7 @@ import pe.saniape.app.data.staff.leerPrecio
 import pe.saniape.app.data.staff.listaDelPlan
 import pe.saniape.app.data.staff.modoDeServicioPlan
 import pe.saniape.app.data.staff.planPrellenado
+import pe.saniape.app.data.staff.sesionesAlCambiarCobro
 import pe.saniape.app.data.staff.servicioSugerido
 import pe.saniape.app.data.staff.textoPrecioCampo
 import pe.saniape.app.data.staff.valoresDelPlan
@@ -340,7 +341,8 @@ fun HojaPlanTrasEvaluacion(
                                         .border(1.dp, if (on) c.navy else c.borde, RoundedCornerShape(Sania.shape.sm.dp))
                                         .clickable {
                                             modalidad = m
-                                            precio = textoPrecioCampo(listaDelPlan(s, m, n))
+                                            sesiones = sesionesAlCambiarCobro(s, m, sesiones)
+                                            precio = textoPrecioCampo(listaDelPlan(s, m, sesiones.toIntOrNull() ?: 0))
                                         }
                                         .padding(horizontal = 10.dp, vertical = 9.dp),
                                 ) { Text(t, color = if (on) c.sobreNavy else c.texto, fontSize = 12.sp, fontWeight = FontWeight.Bold) }

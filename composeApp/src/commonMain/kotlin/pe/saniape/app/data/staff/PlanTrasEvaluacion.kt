@@ -72,14 +72,31 @@ const val MODALIDAD_SUELTA = "Sesión suelta"
 
 data class PlanPrellenado(val modalidad: String, val sesiones: Int)
 
-/** Paquete si el catálogo tiene precio de paquete (tarifario de 10 o el primero; o precio de paquete); si no, suelta. */
+/**
+ * Paquete si el catálogo tiene precio de paquete (tarifario de 10 o el primero; o precio de paquete); si no, suelta
+ * DE 1 SESIÓN (03/12/2026, Jonathan: «cuando pongo por sesión por defecto siempre se pone 10… debería ser 1»).
+ * Gemela de planPrellenado en la web (lib/plan-tras-evaluacion.ts).
+ */
 fun planPrellenado(s: ServicioDelPlan): PlanPrellenado {
-    if (s.tarifarios.isNotEmpty()) {
-        val t = s.tarifarios.firstOrNull { it.first == 10 } ?: s.tarifarios[0]
-        return PlanPrellenado(MODALIDAD_PAQUETE, t.first)
-    }
-    if ((s.precioPaquete ?: 0.0) > 0) return PlanPrellenado(MODALIDAD_PAQUETE, 10)
-    return PlanPrellenado(MODALIDAD_SUELTA, 10)
+    val paquete = sesionesDePaquete(s)
+    return if (paquete != null) PlanPrellenado(MODALIDAD_PAQUETE, paquete) else PlanPrellenado(MODALIDAD_SUELTA, 1)
+}
+
+/** Las sesiones del paquete del catálogo (el de 10, o el primero); null si el servicio no tiene paquete. */
+private fun sesionesDePaquete(s: ServicioDelPlan): Int? {
+    if (s.tarifarios.isNotEmpty()) return (s.tarifarios.firstOrNull { it.first == 10 } ?: s.tarifarios[0]).first
+    if ((s.precioPaquete ?: 0.0) > 0) return 10
+    return null
+}
+
+/**
+ * Las sesiones al tocar «Paquete» / «Por sesión»: por sesión arranca en 1; de vuelta a Paquete, si quedó en 1
+ * (o vacío), el paquete del catálogo o 10. Un número que ya escribieron para el paquete se respeta.
+ */
+fun sesionesAlCambiarCobro(s: ServicioDelPlan?, modalidad: String, actual: String): String {
+    if (modalidad == MODALIDAD_SUELTA) return "1"
+    val n = actual.toIntOrNull() ?: 0
+    return if (n > 1) actual else ((s?.let { sesionesDePaquete(it) }) ?: 10).toString()
 }
 
 /** Lista de un paquete de N: el tarifario de exactamente N; sin tarifarios, el precio de paquete. */
