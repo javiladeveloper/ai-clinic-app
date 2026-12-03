@@ -2104,6 +2104,7 @@ private fun PantallaFichaPacienteContenido(
             miTerapeutaId = ctx.profesionalFijo,
             puedePagos = ctx.puede("pagos"),
             pacienteId = paciente.id,
+            completarPasadas = ctx.can("protocolos"),
             onCancelar = { crearSesionEn = null },
             onPlanEntero = { desde, hora, terId, faltan ->
                 crearSesionEn = null
@@ -3129,6 +3130,8 @@ private fun ModalCrearSesion(
     onCancelar: () -> Unit,
     /** «📅 Agendar las N restantes»: (desde, hora, profesional, cuántas faltan). */
     onPlanEntero: ((String, String, String?, Int) -> Unit)? = null,
+    /** Premium/Plus (03/12/2026): con fecha de un día anterior viene «Completada» de entrada. */
+    completarPasadas: Boolean = false,
     // pago = (monto, método) si activó "¿el paciente pagó?" — momento 1 del cobro (web).
     onGuardar: (fecha: String, hora: String, duracion: Int, terapeutaId: String?, estado: String, costo: Double?, notas: String?, pago: Pair<Double, String>?) -> Unit,
 ) {
@@ -3177,6 +3180,12 @@ private fun ModalCrearSesion(
     // Aviso si la fecha/hora elegida ya pasó (solo advertencia, igual que la web).
     val hoy = pe.saniape.app.ui.clinica.agenda.hoyIso()
     val fechaPasada = fecha < hoy
+    // Ya se atendió (gemelo de lib/atencion-pasada): un día anterior viene
+    // «Completada»; elegir el estado a mano manda.
+    var estadoTocado by remember { mutableStateOf(false) }
+    LaunchedEffect(fechaPasada) {
+        if (completarPasadas && !estadoTocado) estado = if (fechaPasada) "Completada" else "Planificada"
+    }
 
     if (mostrarFecha) {
         // Abre en la fecha que ya tiene el campo, no en hoy.
@@ -3294,7 +3303,7 @@ private fun ModalCrearSesion(
                         Modifier.weight(1f).clip(RoundedCornerShape(Sania.shape.sm.dp))
                             .background(if (activo) c.navy else c.superficie)
                             .border(1.dp, if (activo) c.navy else c.borde, RoundedCornerShape(Sania.shape.sm.dp))
-                            .clickable { estado = e }.padding(vertical = 8.dp),
+                            .clickable { estado = e; estadoTocado = true }.padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(e, color = if (activo) c.sobreNavy else c.texto, fontSize = 11.sp,
                         fontWeight = if (activo) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }

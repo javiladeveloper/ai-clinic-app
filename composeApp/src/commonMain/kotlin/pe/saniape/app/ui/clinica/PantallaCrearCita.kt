@@ -851,6 +851,11 @@ fun PantallaCrearCita(
             is pe.saniape.app.data.staff.ResultadoCampos.Ok -> rv.campos
         }
         val virtualCrear = pe.saniape.app.data.staff.virtualParaCrear(virt, servicioCita, camposVirt)
+        // «Esta cita ya ocurrió» en Premium/Plus (03/12/2026, gemelo de la web): al
+        // guardar queda atendida con el MISMO «✓ Completar» (cobro en la caja de ese día).
+        val ahoraSede = pe.saniape.app.data.staff.ahoraEn(ctx.zonaDeSede(sedeId))
+        val completarYa = atendida == null && esRegularizacion && !atendidaAhora && ctx.can("protocolos") &&
+            pe.saniape.app.data.staff.horaDeCitaYaPaso(fecha, hora, ahoraSede.fecha, ahoraSede.minutos)
         guardando = true
         try {
             // Flujo → Evaluación: completar primero la consulta origen
@@ -913,6 +918,13 @@ fun PantallaCrearCita(
                 }.getOrDefault(false)
                 if (cerrada) pe.saniape.app.ui.Toaster.exito("Tratamiento creado y atención registrada")
                 else pe.saniape.app.ui.Toaster.error("Tratamiento y cita creados, pero la atención no quedó cerrada. Complétala con «✓ Completar» en la agenda.")
+            } else if (completarYa) {
+                val citaId = (r.cuerpo?.get("citaId") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                val cerrada = !r.encolada && citaId != null && runCatching {
+                    AgendaRepo.completarDetalle(citaId).registrada
+                }.getOrDefault(false)
+                if (cerrada) pe.saniape.app.ui.Toaster.exito("Cita registrada como atendida")
+                else if (!r.encolada) pe.saniape.app.ui.Toaster.error("La cita quedó guardada, pero no como atendida. Complétala con «✓ Completar» en la agenda.")
             } else if (!r.encolada) pe.saniape.app.ui.Toaster.exito(textoExito)
             // Google Meet: la cita YA está guardada; si Google falla, la agenda
             // ofrece "Reintentar Meet" o pegar el enlace (gemelo de crearMeetDeCita).
@@ -1185,7 +1197,8 @@ fun PantallaCrearCita(
                 ) {
                     Text(if (esRegularizacion) "☑" else "☐", fontSize = 18.sp, color = c.pend)
                     Spacer(Modifier.width(6.dp))
-                    Text("Ya pasó: esta cita ya ocurrió (la estoy registrando después)",
+                    Text(if (ctx.can("protocolos")) "Ya pasó: esta cita ya ocurrió (se registra atendida al guardar)"
+                        else "Ya pasó: esta cita ya ocurrió (la estoy registrando después)",
                         color = c.pend, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -1564,7 +1577,8 @@ fun PantallaCrearCita(
                     modifier = Modifier.padding(top = Sania.dim.sm).clickable { esRegularizacion = !esRegularizacion }) {
                     Text(if (esRegularizacion) "☑" else "☐", fontSize = 18.sp, color = c.navy)
                     Spacer(Modifier.width(6.dp))
-                    Text("Esta cita ya ocurrió (la registro después)", color = c.textoSuave, fontSize = 12.sp)
+                    Text(if (ctx.can("protocolos")) "Esta cita ya ocurrió: se registra atendida al guardar" else "Esta cita ya ocurrió (la registro después)",
+                        color = c.textoSuave, fontSize = 12.sp)
                 }
 
                 Spacer(Modifier.height(Sania.dim.md))
