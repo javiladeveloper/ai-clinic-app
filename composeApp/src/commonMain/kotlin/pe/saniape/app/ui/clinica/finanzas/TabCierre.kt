@@ -107,6 +107,11 @@ internal fun TabCierre(
         if (nuevo != hoy) { if (fecha == hoy) fecha = nuevo; hoy = nuevo }
     }
 
+    // ⏰ Citas del día que siguen sin cerrar (03/12/2026, igual que la web).
+    var citasAbiertas by remember { mutableStateOf<List<pe.saniape.app.data.staff.CitaParaCierre>>(emptyList()) }
+    LaunchedEffect(fecha, sede.filtro, recarga) {
+        citasAbiertas = pe.saniape.app.data.staff.CitasSinCerrarRepo.abiertasDelDia(fecha, sede.filtro)
+    }
     LaunchedEffect(fecha, sede.filtro, sede.sedeId, recarga) {
         fallo = null; dia = null
         val (d, err) = FinanzasRepo.cierre(fecha)
@@ -340,6 +345,25 @@ internal fun TabCierre(
                         // Ya se cerró un día posterior que abrió con lo contado antes: este no se recuenta.
                         Text("🔒 " + CajaApertura.mensajeCierrePosterior(d.cierrePosterior), color = c.textoSuave, fontSize = 12.sp)
                     } else {
+                        val ahoraCaja = pe.saniape.app.data.staff.ahoraEn(null)
+                        val sinCerrar = pe.saniape.app.data.staff.citasSinCerrarDelDia(citasAbiertas, fecha, hoy, ahoraCaja.hora)
+                        if (sinCerrar.isNotEmpty()) {
+                            androidx.compose.foundation.layout.Column(
+                                Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                                    .background(c.pendBg, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                            ) {
+                                Text("⏰ " + pe.saniape.app.data.staff.tituloSinCerrar(sinCerrar.size, fecha, hoy),
+                                    color = c.pend, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text(
+                                    sinCerrar.take(6).joinToString(" · ") { "${pe.saniape.app.ui.hora12(it.hora ?: "")} ${it.pacienteNombre ?: "—"}" } +
+                                        (if (sinCerrar.size > 6) " · y ${sinCerrar.size - 6} más" else ""),
+                                    color = c.texto, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+                                )
+                                Text(pe.saniape.app.data.staff.AYUDA_SIN_CERRAR, color = c.textoSuave, fontSize = 11.sp,
+                                    modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
                         d.cierre?.let { ci ->
                             Text("Cerrada" + (ci.cerradoAt?.let { " el " + fechaHoraFin(it) } ?: "") + (ci.nota?.let { " · $it" } ?: ""),
                                 color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(bottom = 6.dp))
