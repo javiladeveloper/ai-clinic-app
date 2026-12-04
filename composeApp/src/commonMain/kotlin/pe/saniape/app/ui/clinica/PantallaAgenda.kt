@@ -1814,6 +1814,36 @@ fun PantallaAgenda(
             containerColor = c.superficie,
         )
     }
+    // 💰 SALDO PENDIENTE AL LLEGAR (04/12/2026, gemelo de la web): cuánto debe y,
+    // si la agenda deja cobrar esa cita, el mismo 💰 de la tarjeta. Nunca bloquea.
+    vm.deudaAlLlegar?.let { (cita, aviso) ->
+        val via = pe.saniape.app.data.staff.cobroAlLlegar(
+            cita.tipo, cita.costo, cita.pagadaAt, cita.estado,
+            paqueteCobrable = pe.saniape.app.data.staff.paqueteCobrableEnAgenda(
+                cita.tipo, cita.tratamientoId, cita.estado, cita.tratamientoModalidad, vm.estadosPago[cita.id],
+                abonoEnPendientes = ctx.abonoPaqueteAgenda,
+            ),
+        )
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { vm.cerrarDeudaAlLlegar() },
+            title = { Text("💰 ${aviso.titulo}", fontWeight = FontWeight.Bold) },
+            text = { Text(aviso.descripcion, color = c.textoSuave, fontSize = 13.sp) },
+            confirmButton = {
+                if (via != pe.saniape.app.data.staff.CobroAlLlegar.NINGUNO) {
+                    androidx.compose.material3.TextButton(onClick = {
+                        vm.cerrarDeudaAlLlegar()
+                        if (via == pe.saniape.app.data.staff.CobroAlLlegar.CITA) cobrar = cita else abonarPaqueteCita = cita
+                    }) { Text("💰 Cobrar", color = c.teal, fontWeight = FontWeight.Bold) }
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { vm.cerrarDeudaAlLlegar() }) {
+                    Text(if (via == pe.saniape.app.data.staff.CobroAlLlegar.NINGUNO) "Entendido" else "Después", color = c.textoSuave)
+                }
+            },
+            containerColor = c.superficie,
+        )
+    }
     cobrar?.let { cita ->
         // Vuelto con otro medio: el modal lo deja aquí justo antes de confirmar.
         val vueltoCobro = remember(cita.id) { mutableStateOf<pe.saniape.app.data.staff.VueltoCobro?>(null) }

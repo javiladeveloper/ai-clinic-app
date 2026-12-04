@@ -529,6 +529,22 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
      * "🔔 Llegó": el paciente pasa a la sala de espera. Se pinta AL INSTANTE (con
      * o sin señal); si el servidor la rechaza, se deshace y se avisa.
      */
+    /**
+     * SALDO PENDIENTE AL LLEGAR (04/12/2026, gemelo de la web): la cita recién
+     * marcada «Llegó» cuyo paciente debe algo. La pantalla muestra cuánto y el 💰.
+     * Solo a quien cobra; con la deuda que la agenda ya leyó (sin otra consulta).
+     */
+    var deudaAlLlegar by mutableStateOf<Pair<CitaStaff, pe.saniape.app.data.staff.AvisoDeuda>?>(null); private set
+    fun cerrarDeudaAlLlegar() { deudaAlLlegar = null }
+    private fun avisarDeudaAlLlegar(cita: CitaStaff) {
+        if (!ctx.puede("pagos")) return
+        val aviso = pe.saniape.app.data.staff.avisoDeudaAlLlegar(
+            estadosPago[cita.id],
+            pe.saniape.app.data.staff.nombrePacienteSala(cita.pacienteNombre),
+        ) { n -> pe.saniape.app.ui.clinica.agenda.modales.textoSoles(n, pe.saniape.app.data.staff.monedaDeFila(cita.sedeId)) } ?: return
+        deudaAlLlegar = cita to aviso
+    }
+
     fun marcarLlegada(cita: CitaStaff) {
         // Sin sala médica (DALU, estética, odontología sin triaje…): la llegada va a la
         // CITA (POST /api/staff/cita/sala), con la sala de espera de todas las clínicas.
@@ -555,6 +571,7 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
                     pe.saniape.app.data.staff.profesionalSala(entradaCruda(cita), miTerapeutaId, mapaTerapeutas).nombre,
                 )
                 pe.saniape.app.ui.Toaster.exito(if (triajeEnCita(cita)) "$texto — falta el triaje" else texto)
+                avisarDeudaAlLlegar(cita)
                 recargarLlegadas()
             }
         }
@@ -733,6 +750,7 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
                 pe.saniape.app.data.staff.profesionalSala(entradaCruda(cita), miTerapeutaId, mapaTerapeutas),
                 resp?.avisoSolicitado == true,
             ))
+            if (accion == pe.saniape.app.data.staff.AccionSala.LLEGO) avisarDeudaAlLlegar(cita)
             // Realtime suele traerlo antes; esto cubre el caso sin Realtime conectado.
             recargarCitas()
             // Pasado el tiempo de vida, lo confirmado deja de pisar a la lista.
