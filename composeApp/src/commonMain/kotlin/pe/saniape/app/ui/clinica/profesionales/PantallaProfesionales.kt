@@ -283,6 +283,12 @@ fun PantallaHorarioProfesional(
                             }
                         }
                     }
+                    // Atiende por fechas (rol del mes): su semanal está en pausa; se muestra el rol.
+                    if (h.porFechas) {
+                        SeccionRolFechas(terapeutaId, h.terapeuta.turno)
+                        Spacer(Modifier.height(Sania.dim.xl))
+                        return@Column
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("🕒 Horario semanal", color = c.texto, fontSize = Sania.txt.seccion, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         h.terapeuta.turno?.let {
@@ -478,12 +484,12 @@ private fun Reintentar(mensaje: String, onReintentar: () -> Unit) {
 }
 
 @Composable
-private fun Aviso(texto: String, fg: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color) {
+internal fun Aviso(texto: String, fg: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color) {
     Text(texto, color = fg, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg).padding(10.dp))
 }
 
 @Composable
-private fun Chip(t: String, activo: Boolean, onClick: () -> Unit) {
+internal fun Chip(t: String, activo: Boolean, onClick: () -> Unit) {
     val c = Sania.colors
     Box(
         Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).background(if (activo) c.navy else c.superficie)
@@ -493,7 +499,7 @@ private fun Chip(t: String, activo: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Selector(etq: String, valor: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun Selector(etq: String, valor: String, modifier: Modifier, onClick: () -> Unit) {
     val c = Sania.colors
     Column(
         modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp))
@@ -505,7 +511,7 @@ private fun Selector(etq: String, valor: String, modifier: Modifier, onClick: ()
 }
 
 @Composable
-private fun Boton(texto: String, lleno: Boolean, habilitado: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun Boton(texto: String, lleno: Boolean, habilitado: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Sania.colors
     Box(
         modifier.clip(RoundedCornerShape(Sania.shape.sm.dp))

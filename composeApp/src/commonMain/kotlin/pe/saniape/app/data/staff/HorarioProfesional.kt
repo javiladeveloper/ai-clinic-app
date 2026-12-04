@@ -59,6 +59,8 @@ data class HorarioProfesional(
     val puedeEditar: Boolean = false,
     /** "horario_guardado" cuando una escritura insertó o actualizó algo. */
     val tarea: String? = null,
+    /** Atiende POR FECHAS (rol del mes): la pantalla muestra su rol, no el semanal (en pausa). */
+    val porFechas: Boolean = false,
 ) {
     /** Franjas de un día, ordenadas por hora. */
     fun delDia(dia: String): List<Franja> = franjas.filter { it.dia == dia }.sortedBy { it.horaInicio }

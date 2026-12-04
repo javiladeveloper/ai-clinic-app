@@ -183,7 +183,9 @@ object HorariosDiaRepo {
         val profs = pg["terapeutas"].select(Columns.list("id, nombre, horario_flexible, estado")) { filter { eq("estado", "Activo") } }
             .decodeList<JsonObject>().mapNotNull { o -> o.s("id")?.let { Triple(it, o.s("nombre") ?: "Profesional", o.s("horario_flexible") == "true") } }
         val turnos = pg["horarios_terapeuta"].select(Columns.list("terapeuta_id, hora_inicio, hora_fin")) { filter { eq("activo", true); eq("dia", dia) } }
-            .decodeList<JsonObject>().mapNotNull { o -> val t = o.s("terapeuta_id"); val i = o.s("hora_inicio"); val f = o.s("hora_fin"); if (t != null && i != null && f != null) Triple(t, i, f) else null }
+            .decodeList<JsonObject>().mapNotNull { o -> val t = o.s("terapeuta_id"); val i = o.s("hora_inicio"); val f = o.s("hora_fin"); if (t != null && i != null && f != null) Triple(t, i, f) else null } +
+            // Quien atiende por fechas: sus turnos de ESTE día (su semanal está en pausa).
+            RolFechasRepo.delDia(fecha).flatMap { (t, turnos) -> turnos.map { Triple(t, it.horaInicio, it.horaFin) } }
         val citas = pg["citas"].select(Columns.list("terapeuta_id, hora, duracion")) { filter { eq("fecha", fecha); neq("estado", "Cancelada") } }
             .decodeList<JsonObject>().mapNotNull { o -> val t = o.s("terapeuta_id"); val h = o.s("hora"); if (t != null && h != null) Triple(t, h, o.s("duracion")?.toIntOrNull() ?: 45) else null }
         val ausencias = runCatching {

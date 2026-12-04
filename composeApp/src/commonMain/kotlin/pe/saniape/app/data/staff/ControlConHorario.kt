@@ -4,6 +4,7 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -78,13 +79,27 @@ fun fechaControlConHorario(
     flexible: Boolean = false,
     sedeId: String? = null,
     principalId: String? = null,
+    /**
+     * Atiende POR FECHAS (04/12/2026): sus turnos de cada fecha, no los de un día de la semana.
+     * null = horario semanal. Vacío = no tiene fechas cargadas → la fecha de siempre.
+     */
+    rolFechas: List<TurnoRol>? = null,
 ): String {
     val base = sumarDiasIso(citaFecha, dias)
     if (flexible) return base
-    val usar = franjasParaControl(filas, sedeId, principalId)
-    if (usar.isNullOrEmpty()) return base
     val hhmm = hora.orEmpty().take(5)
-    fun delDia(f: String) = diaCorto(f)?.let { d -> usar.filter { it.dia == d } }.orEmpty()
+    val delDia: (String) -> List<FranjaHorarioControl>
+    if (rolFechas != null) {
+        val enSede = rolFechas
+            .map { FranjaHorarioControl(diaCorto(it.fecha) ?: "", it.horaInicio, it.horaFin, true, it.sedeId) to it.fecha }
+            .filter { (f, _) -> franjaEnSede(f, sedeId, principalId) }
+        if (enSede.isEmpty()) return base
+        delDia = { f -> enSede.filter { it.second == f }.map { it.first } }
+    } else {
+        val usar = franjasParaControl(filas, sedeId, principalId)
+        if (usar.isNullOrEmpty()) return base
+        delDia = { f -> diaCorto(f)?.let { d -> usar.filter { it.dia == d } }.orEmpty() }
+    }
     fun cubre(x: FranjaHorarioControl) = hhmm.isEmpty() || (x.horaInicio.take(5) <= hhmm && hhmm < x.horaFin.take(5))
     for (i in 0 until 14) {
         val f = sumarDiasIso(base, i)
@@ -97,8 +112,11 @@ fun fechaControlConHorario(
     return base
 }
 
-/** El horario de quien atiende el control: sus franjas y si atiende a demanda. */
-data class HorarioControl(val filas: List<FranjaHorarioControl>, val flexible: Boolean)
+/**
+ * El horario de quien atiende el control: sus franjas y si atiende a demanda. [rolFechas] no es
+ * null si atiende POR FECHAS: sus turnos de los próximos meses (ver RolFechas.kt).
+ */
+data class HorarioControl(val filas: List<FranjaHorarioControl>, val flexible: Boolean, val rolFechas: List<TurnoRol>? = null)
 
 object HorarioControlRepo {
     /**
@@ -114,16 +132,22 @@ object HorarioControlRepo {
             }
             val t = async {
                 Supabase.client.postgrest["terapeutas"]
-                    .select(Columns.list("horario_flexible")) { filter { eq("id", terapeutaId) } }
+                    .select(Columns.list("horario_flexible", "horario_modo")) { filter { eq("id", terapeutaId) } }
                     .decodeList<JsonObject>().firstOrNull()
             }
+            val ter = t.await()
+            // Por fechas: sus turnos de hoy a ~3 meses (el control más lejano es a 30 días + 14 de búsqueda).
+            val rol = if (ter?.txt("horario_modo") == "fechas") {
+                val hoy = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date.toString()
+                RolFechasRepo.deProfesional(terapeutaId, hoy, sumarDiasIso(hoy, 90)) ?: emptyList()
+            } else null
             val filas = h.await().mapNotNull { o ->
                 val dia = o.txt("dia") ?: return@mapNotNull null
                 val ini = o.txt("hora_inicio") ?: return@mapNotNull null
                 val fin = o.txt("hora_fin") ?: return@mapNotNull null
                 FranjaHorarioControl(dia, ini, fin, o.txt("activo")?.let { it == "true" } ?: true, o.txt("sede_id"))
             }
-            HorarioControl(filas, t.await()?.txt("horario_flexible") == "true")
+            HorarioControl(filas, ter?.txt("horario_flexible") == "true", rol)
         }
     }.getOrNull()
 

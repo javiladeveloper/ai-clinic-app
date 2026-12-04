@@ -533,7 +533,7 @@ private fun BloqueControl(vm: AtencionViewModel, d: DatosConsultaApp, soloLectur
     var fechaManual by remember { mutableStateOf<String?>(null) }
     fun fechaAtajo(n: Int) = fechaControlConHorario(
         diaCita, n, hora, horarioProf?.filas, flexible = horarioProf?.flexible == true,
-        sedeId = d.cita.sede_id, principalId = principalId,
+        sedeId = d.cita.sede_id, principalId = principalId, rolFechas = horarioProf?.rolFechas,
     )
     val fecha = fechaManual ?: fechaAtajo(ctrlDias)
     var motivo by remember { mutableStateOf("") }

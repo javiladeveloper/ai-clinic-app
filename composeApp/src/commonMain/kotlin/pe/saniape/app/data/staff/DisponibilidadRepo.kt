@@ -130,7 +130,7 @@ object DisponibilidadRepo {
     ): Disponibilidad {
         val flexible = esFlexible(terapeutaId)
         val dia = diaDe(fecha)
-        val semana = horariosSemana(listOf(terapeutaId))[terapeutaId].orEmpty()
+        val semana = horariosSemana(listOf(terapeutaId), fecha)[terapeutaId].orEmpty()
         return evaluarDisponibilidad(
             flexible = flexible, diaNombre = dia,
             horarios = if (flexible) emptyList() else semana.filter { it.first == dia }.map { it.second },
@@ -156,7 +156,7 @@ object DisponibilidadRepo {
             .decodeList<JsonObject>()
             .filter { it.s("horario_flexible") == "true" }.mapNotNull { it.s("id") }.toSet()
         // Toda la semana (no solo este día): hace falta saber si hoy es su día sin horario.
-        val semana = horariosSemana(ids)
+        val semana = horariosSemana(ids, fecha)
         val horarios = semana.mapValues { (_, l) -> l.filter { it.first == dia }.map { it.second } }
         val citas = Supabase.client.postgrest["citas"]
             .select(Columns.list("id, terapeuta_id, hora, duracion")) {
@@ -188,8 +188,21 @@ object DisponibilidadRepo {
         return o?.s("horario_flexible") == "true"
     }
 
-    /** Las franjas activas de TODA la semana por profesional: (día, (inicio, fin)). */
-    private suspend fun horariosSemana(ids: List<String>): Map<String, List<Pair<String, Pair<String, String>>>> =
+    /**
+     * Las franjas activas de TODA la semana por profesional: (día, (inicio, fin)), más los turnos
+     * de [fecha] de quien atiende por fechas (su semanal está en pausa: sin esto salía «No atiende»).
+     */
+    private suspend fun horariosSemana(ids: List<String>, fecha: String): Map<String, List<Pair<String, Pair<String, String>>>> {
+        val semanal = horariosSemanal(ids)
+        val rol = RolFechasRepo.delDia(fecha, ids)
+        if (rol.isEmpty()) return semanal
+        val dia = diaDe(fecha)
+        return (semanal.keys + rol.keys).associateWith { id ->
+            semanal[id].orEmpty() + rol[id].orEmpty().map { dia to (it.horaInicio to it.horaFin) }
+        }
+    }
+
+    private suspend fun horariosSemanal(ids: List<String>): Map<String, List<Pair<String, Pair<String, String>>>> =
         Supabase.client.postgrest["horarios_terapeuta"]
             .select(Columns.list("terapeuta_id, dia, hora_inicio, hora_fin")) {
                 filter { isIn("terapeuta_id", ids); eq("activo", true) }
