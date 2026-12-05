@@ -1,0 +1,5 @@
+Al agendar una sesión, sabes cuál será.
+---
+• 🔢 Al elegir el tratamiento ves «Será la sesión 3 de 4 · 2 hechas · 1 agendada».
+• ⚠ Si el paquete ya usó todas sus sesiones, te lo dice y lo amplías ahí mismo antes de agendar: ya no se regala una sesión sin querer.
+• ⟳ Los tratamientos terminados aparecen en la lista («Terminados · se amplían»): lo eliges, lo amplías y la cita queda como su siguiente sesión.
