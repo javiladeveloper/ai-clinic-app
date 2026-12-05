@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -46,7 +47,10 @@ import pe.saniape.app.data.staff.CUADRANTES_DECIDUO
 import pe.saniape.app.data.staff.ItemPuntual
 import pe.saniape.app.data.staff.MapaDental
 import pe.saniape.app.data.staff.OdontogramaRepo
+import pe.saniape.app.data.staff.PendienteDeAntes
 import pe.saniape.app.data.staff.ProcedimientoRef
+import pe.saniape.app.data.staff.pendientesDeAntes
+import pe.saniape.app.data.staff.textoPendientes
 import pe.saniape.app.data.staff.ReciboRepo
 import pe.saniape.app.data.staff.RespuestaPuntual
 import pe.saniape.app.data.staff.ResultadoPuntual
@@ -63,9 +67,10 @@ import pe.saniape.app.ui.clinica.pacientes.rememberMetodoPagoInicial
 import pe.saniape.app.ui.theme.Sania
 
 /**
- * Revisión completa o atención puntual: dos pestañas arriba de la ventana.
- * Las dos escriben el MISMO odontograma. Gemelo del selector de la web
- * (components/odontologia/RevisionPrevia.tsx).
+ * «Atender» (lo de todos los días) o «Revisar toda la boca»: dos pestañas arriba
+ * de la ventana; las dos escriben el MISMO odontograma. Desde el 05/12/2026 la
+ * cita dental abre en «Atender» (ningún odontólogo pasaba de la revisión
+ * completa). Gemelo del selector de la web (components/odontologia/RevisionPrevia.tsx).
  */
 @Composable
 fun SelectorModoAtencion(puntual: Boolean, onCambiar: (Boolean) -> Unit) {
@@ -74,7 +79,7 @@ fun SelectorModoAtencion(puntual: Boolean, onCambiar: (Boolean) -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.fondo)
             .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(3.dp),
     ) {
-        listOf(false to "Revisión completa", true to "Atención puntual").forEach { (k, t) ->
+        listOf(true to "Atender", false to "Revisar toda la boca").forEach { (k, t) ->
             val activo = puntual == k
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape((Sania.shape.sm - 2).dp))
@@ -93,6 +98,8 @@ private class FilaPuntual(diente: String, procedimientoId: String, precio: Strin
     val diente = diente
     var procedimientoId by mutableStateOf(procedimientoId)
     var precio by mutableStateOf(precio)
+    /** «📅 Otra cita»: queda pendiente en el odontograma, sin cobro hoy. */
+    var pendiente by mutableStateOf(false)
 }
 
 private fun etiquetaPieza(d: String) = if (d == BOCA) "Boca" else d
@@ -103,6 +110,7 @@ private fun etiquetaPieza(d: String) = if (d == BOCA) "Boca" else d
  * el recibo. La lógica es de la web (AtencionPuntualRepo).
  * Gemelo de components/odontologia/AtencionPuntual.tsx.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DialogoAtencionPuntual(
     pacienteId: String,
@@ -124,6 +132,8 @@ fun DialogoAtencionPuntual(
     /** Quedó registrada: la cita ya está completada (refrescar la agenda). */
     onRegistrada: () -> Unit,
     onCerrar: () -> Unit,
+    /** «📅 Agendar la próxima» cuando quedó algo para otra cita. null = no se ofrece (sin permiso). */
+    onAgendarProxima: (() -> Unit)? = null,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -131,15 +141,20 @@ fun DialogoAtencionPuntual(
 
     var servicios by remember { mutableStateOf<List<ProcedimientoRef>>(emptyList()) }
     var colores by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var deAntes by remember { mutableStateOf<List<PendienteDeAntes>>(emptyList()) }
     LaunchedEffect(pacienteId) {
         servicios = OdontogramaRepo.procedimientos()
             .filter { esServicioDental(it.especialidadId, mapaDental) }
             .sortedBy { it.nombre.lowercase() }
         // Un punto en las piezas que ya tienen algo: contexto, sin ruido.
-        val cat = OdontogramaRepo.catalogo().associateBy { it.id }
-        colores = OdontogramaRepo.hallazgos(pacienteId).groupBy { it.diente }.mapValues { (_, hs) ->
+        val catalogo = OdontogramaRepo.catalogo()
+        val cat = catalogo.associateBy { it.id }
+        val hallazgos = OdontogramaRepo.hallazgos(pacienteId)
+        colores = hallazgos.groupBy { it.diente }.mapValues { (_, hs) ->
             hs.firstOrNull { it.estado != "Realizado" }?.let { cat[it.hallazgoId]?.color } ?: "#1d6fa8"
         }
+        // Lo que quedó pendiente de antes, a un toque.
+        deAntes = pendientesDeAntes(hallazgos, catalogo, servicios)
     }
     fun precioDe(id: String): String = servicios.find { it.id == id }?.precio?.takeIf { it > 0 }?.let { montoCorto(it) } ?: ""
 
@@ -160,18 +175,32 @@ fun DialogoAtencionPuntual(
         filas.add(FilaPuntual(d, ultimo, if (ultimo.isNotEmpty()) precioDe(ultimo) else ""))
     }
 
+    fun agregarDeAntes(x: PendienteDeAntes) {
+        if (resultado != null) return
+        val f = filas.firstOrNull { it.diente == x.diente }
+        if (f != null) {
+            f.procedimientoId = x.procedimientoId
+            precioDe(x.procedimientoId).takeIf { it.isNotEmpty() }?.let { f.precio = it }
+            f.pendiente = false
+        } else filas.add(FilaPuntual(x.diente, x.procedimientoId, precioDe(x.procedimientoId)))
+    }
+
+    fun precioNum(f: FilaPuntual) = f.precio.replace(',', '.').toDoubleOrNull() ?: 0.0
     val consulta = costoConsulta?.takeIf { it > 0 }
-    val totalServicios = filas.sumOf { it.precio.replace(',', '.').toDoubleOrNull() ?: 0.0 }
+    // Lo «para otra cita» no se cobra hoy.
+    val totalServicios = filas.sumOf { if (it.pendiente) 0.0 else precioNum(it) }
     val total = totalServicios + (if (consulta != null && cobrarConsulta) consulta else 0.0)
-    val listo = filas.isNotEmpty() && filas.all { it.procedimientoId.isNotEmpty() && (it.precio.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0 }
+    val listo = filas.isNotEmpty() && filas.all { it.procedimientoId.isNotEmpty() && (it.pendiente || precioNum(it) > 0) }
+    // Sin piezas: vino, se lo revisó y no se le hizo nada → se termina como consulta.
+    val soloConsulta = filas.isEmpty()
 
     fun terminar() {
-        if (guardando || !listo) return
+        if (guardando || (!listo && !soloConsulta)) return
         guardando = true
         val clave = idemRegistro.value ?: nuevoUuid().also { idemRegistro.value = it }
         scope.launch {
             val r = AtencionPuntualRepo.registrar(
-                citaId, filas.map { ItemPuntual(it.diente, it.procedimientoId, it.precio.replace(',', '.').toDouble()) },
+                citaId, filas.map { ItemPuntual(it.diente, it.procedimientoId, precioNum(it), it.pendiente) },
                 terapeutaId, nota, cobrarConsulta, clave,
             )
             guardando = false
@@ -183,13 +212,17 @@ fun DialogoAtencionPuntual(
     }
 
     // ── Después de registrar: cobro y recibo ──────────────────────────────
-    resultado?.let { res -> CierrePuntual(res, citaId, pacienteId, puedeCobrar, onCerrar, acciones); return }
+    resultado?.let { res -> CierrePuntual(res, citaId, pacienteId, puedeCobrar, onCerrar, acciones, onAgendarProxima); return }
 
     DialogoForm(
-        titulo = "🦷 Atención puntual",
+        titulo = "🦷 Atender",
         subtitulo = pacienteNombre,
-        textoAccion = if (guardando) "Guardando…" else "✓ Terminar atención",
-        accionHabilitada = listo && !guardando,
+        textoAccion = when {
+            guardando -> "Guardando…"
+            soloConsulta -> "✓ Solo consulta"
+            else -> "✓ Terminar atención"
+        },
+        accionHabilitada = (listo || soloConsulta) && !guardando,
         onCancelar = { if (!guardando) onCerrar() },
         onAccion = ::terminar,
         textoCancelar = "Salir sin completar",
@@ -197,6 +230,30 @@ fun DialogoAtencionPuntual(
         SelectorModoAtencion(puntual = true) { if (!it) onVolverARevision() }
         motivo?.takeIf { it.isNotBlank() }?.let {
             Text("Motivo: $it", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+        }
+
+        // Lo que quedó pendiente de antes: un toque = se hace hoy.
+        if (deAntes.isNotEmpty()) {
+            EtqForm("Quedó pendiente")
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                deAntes.forEach { x ->
+                    val ya = filas.any { it.diente == x.diente && it.procedimientoId == x.procedimientoId && !it.pendiente }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(if (ya) c.fondo else c.superficie)
+                            .border(1.5.dp, if (ya) c.navy else c.pend, RoundedCornerShape(8.dp))
+                            .clickable(enabled = !ya) { agregarDeAntes(x) }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                    ) {
+                        Text((if (ya) "✓ " else "＋ ") + "${etiquetaPieza(x.diente)} · ${x.nombre}",
+                            color = if (ya) c.navy else c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
 
         // 1 · Piezas
@@ -235,8 +292,18 @@ fun DialogoAtencionPuntual(
 
         if (filas.isEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Text("Toca las piezas que atendiste. Lo demás del odontograma no se toca: queda sin revisar.",
+            Text("Toca las piezas que atendiste. Si solo fue consulta, termina con «Solo consulta».",
                 color = c.textoSuave, fontSize = 12.sp)
+            if (consulta != null) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.borde))
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp).clickable { cobrarConsulta = !cobrarConsulta },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = cobrarConsulta, onCheckedChange = { cobrarConsulta = it },
+                        colors = CheckboxDefaults.colors(checkedColor = c.navy))
+                    Text("Cobrar consulta (${dineroActivo(consulta)})", color = c.texto, fontSize = 13.sp)
+                }
+            }
         } else {
             // 2 · Qué se hizo
             Spacer(Modifier.height(14.dp))
@@ -263,7 +330,7 @@ fun DialogoAtencionPuntual(
                     Row(Modifier.weight(1f).clickable { cobrarConsulta = !cobrarConsulta }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = cobrarConsulta, onCheckedChange = { cobrarConsulta = it },
                             colors = CheckboxDefaults.colors(checkedColor = c.navy))
-                        Text("Cobrar ${if (tipoCita == "Evaluación") "evaluación" else "consulta"} (${dineroActivo(consulta)})",
+                        Text("Cobrar consulta (${dineroActivo(consulta)})",
                             color = c.texto, fontSize = 13.sp)
                     }
                 } else Spacer(Modifier.weight(1f))
@@ -313,13 +380,30 @@ private fun FilaServicio(f: FilaPuntual, servicios: List<ProcedimientoRef>, onSe
         Spacer(Modifier.width(6.dp))
         OutlinedTextField(
             value = f.precio, onValueChange = { v -> f.precio = v.filter { it.isDigit() || it == '.' || it == ',' } },
-            modifier = Modifier.width(92.dp), singleLine = true,
+            modifier = Modifier.width(92.dp).alpha(if (f.pendiente) 0.5f else 1f), singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, textAlign = TextAlign.End),
             colors = coloresCampoForm(),
         )
         Box(Modifier.size(44.dp).clickable { onQuitar() }, contentAlignment = Alignment.Center) {
             Text("×", color = c.textoSuave, fontSize = 20.sp)
+        }
+    }
+    // ¿Se hizo hoy o queda para otra cita? Lo de otra cita queda pendiente en el
+    // odontograma, sin tratamiento ni cobro, y al terminar se ofrece agendarla.
+    Row(Modifier.fillMaxWidth().padding(start = 52.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(false to "✓ Hoy", true to "📅 Otra cita").forEach { (k, t) ->
+            val activo = f.pendiente == k
+            val tono = if (k) c.pend else c.ok
+            Box(
+                Modifier.clip(RoundedCornerShape(8.dp))
+                    .background(if (activo) (if (k) c.pendBg else c.okBg) else c.superficie)
+                    .border(1.5.dp, if (activo) tono else c.borde, RoundedCornerShape(8.dp))
+                    .clickable { f.pendiente = k }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            ) {
+                Text(t, color = if (activo) tono else c.textoSuave, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -329,6 +413,7 @@ private fun FilaServicio(f: FilaPuntual, servicios: List<ProcedimientoRef>, onSe
 private fun CierrePuntual(
     res: ResultadoPuntual, citaId: String, pacienteId: String, puedeCobrar: Boolean,
     onCerrar: () -> Unit, acciones: pe.saniape.app.ui.AccionesNativas,
+    onAgendarProxima: (() -> Unit)?,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -364,7 +449,7 @@ private fun CierrePuntual(
     }
 
     DialogoForm(
-        titulo = "🦷 Atención puntual",
+        titulo = "🦷 Atender",
         subtitulo = null,
         textoAccion = when {
             conCobro && cobrando -> "Cobrando…"
@@ -379,9 +464,28 @@ private fun CierrePuntual(
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.okBg).padding(12.dp),
         ) {
-            Text("✓ Atención registrada", color = c.ok, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-            Text(res.resumen, color = c.texto, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
-            Text("Ya está en su odontograma como realizado.", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            val conAtencion = res.resumen.isNotBlank()
+            Text(if (conAtencion) "✓ Atención registrada" else "✓ Consulta registrada", color = c.ok, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            if (conAtencion) {
+                Text(res.resumen, color = c.texto, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                Text("Ya está en su odontograma como realizado.", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        // Lo que quedó «para otra cita»: a la vista, con el atajo para agendarla.
+        if (res.pendientes.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.pendBg).padding(12.dp),
+            ) {
+                Text("Queda para otra cita: ${textoPendientes(res.pendientes)}", color = c.texto, fontSize = 13.sp)
+                if (onAgendarProxima != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.navy)
+                            .clickable { onAgendarProxima() }.padding(horizontal = 14.dp, vertical = 11.dp),
+                    ) { Text("📅 Agendar la próxima", color = c.sobreNavy, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold) }
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         when {

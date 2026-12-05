@@ -346,6 +346,8 @@ fun TarjetaCita(
                 },
                 // Sin el permiso, la cita médica se cierra con "✓ Completar" (sin la consulta guiada).
                 medica = verClinico && medica && cita.pacienteId != null,
+                // La dental que evalúa: «🦷 Atender» (abre la atención simple).
+                dental = verClinico && odontologia && cita.pacienteId != null && flujo.esCitaQueEvalua(cita.tipo),
                 evaluacionPsico = verClinico && evaluacionPsico && cita.tratamientoId != null,
                 cobrar = cobrable && puedeCobrar && !pagada,
                 // Cita SIN precio (las importadas de Google Calendar entran sin

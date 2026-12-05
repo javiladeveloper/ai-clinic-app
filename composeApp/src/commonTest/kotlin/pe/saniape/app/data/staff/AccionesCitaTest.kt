@@ -32,6 +32,17 @@ class AccionesCitaTest {
         assertTrue(p.menuDe(GrupoAccion.COBRO).isEmpty())   // el 💰 ya está visible
     }
 
+    // ── La cita dental que evalúa dice «🦷 Atender» (05/12/2026, como la web) ──
+
+    @Test
+    fun laDentalQueEvaluaDiceAtender() {
+        val p = planAccionesCita(EntradaAccionesCita(estado = "Confirmada", tipo = "Evaluación", dental = true, odontograma = true))
+        assertEquals(AccionTarjeta.Completar, p.primaria?.accion)   // el mismo cierre: abre la atención simple
+        assertEquals("🦷 Atender", p.primaria?.texto)
+        val sesion = planAccionesCita(EntradaAccionesCita(estado = "Confirmada", tipo = "Sesión", odontograma = true))
+        assertEquals("✓ Completar", sesion.primaria?.texto)
+    }
+
     // ── «🔔 Llegó» sin triaje casi no se usa: ni primaria ni secundaria ──
 
     @Test

@@ -1393,9 +1393,11 @@ fun PantallaAgenda(
         // va directo al modal de siempre.
         // Sin 'historia_clinica' la evaluación dental no pasa por el odontograma: el modal de siempre.
         if (verHc && vm.esDental(cita) && evalua && pac != null && revisada?.citaId != cita.id) {
-            // Revisión completa o ATENCIÓN PUNTUAL (vino por algo concreto): dos
+            // «Atender» (vino por algo concreto) o «Revisar toda la boca»: dos
             // pestañas de la misma ventana; las dos escriben el mismo odontograma.
-            var puntual by remember(cita.id) { mutableStateOf(false) }
+            // Abre en «Atender» (05/12/2026): ningún odontólogo pasaba de la
+            // revisión completa la primera vez (como la web).
+            var puntual by remember(cita.id) { mutableStateOf(true) }
             if (puntual) {
                 pe.saniape.app.ui.clinica.odontologia.DialogoAtencionPuntual(
                     pacienteId = pac,
@@ -1412,6 +1414,24 @@ fun PantallaAgenda(
                     // El servidor ya completó la cita: solo refrescar la agenda.
                     onRegistrada = { vm.refrescar() },
                     onCerrar = { completar = null; revisada = null },
+                    // Quedó algo «para otra cita»: Nueva cita con el paciente, el
+                    // profesional y la especialidad de esta (como la web).
+                    onAgendarProxima = if (!ctx.puede("agendar")) null else {
+                        {
+                            completar = null; revisada = null
+                            val hoyClin = pe.saniape.app.data.staff.hoyClinicaIso()
+                            val fecha = pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, hoyClin)
+                            prefillEval = PrefillCita(
+                                tipo = "Evaluación",
+                                pacienteId = pac, pacienteNombre = cita.pacienteNombre,
+                                fecha = fecha,
+                                hora = pe.saniape.app.data.staff.horaInicialNuevaCita(fecha, hoyClin, pe.saniape.app.ui.proximaHoraEnPunto()),
+                                terapeutaId = cita.terapeutaId,
+                                especialidadId = cita.especialidadId,
+                                sedeId = cita.sedeId,
+                            )
+                        }
+                    },
                 )
             } else {
                 // Un solo paso: la revisión completa la evaluación (ver

@@ -140,6 +140,12 @@ data class EntradaAccionesCita(
     val llegoALaVista: Boolean = false,
     /** Consulta guiada por especialidad (sin depender de la sala de espera). */
     val medica: Boolean = false,
+    /**
+     * Cita dental que evalúa (con historia clínica): el cierre dice «🦷 Atender»
+     * y abre la atención simple (piezas → qué se hizo → cobro). Gemelo de
+     * `textoAtenderDe` de /citas web (05/12/2026).
+     */
+    val dental: Boolean = false,
     /** Nombre del paso Evaluación en el flujo de la cita; null = no hay paso al que pasar. */
     val pasarA: String? = null,
     /** Consulta/Evaluación con costo, sin cobrar, y quien mira tiene permiso 'pagos'. */
@@ -217,6 +223,7 @@ fun accionesCita(e: EntradaAccionesCita): List<AccionCitaItem> {
     val textoAtender = when {
         e.directa -> "▶ Atender"
         esMedica -> if (sala?.etapa == EtapaLlegada.EN_CONSULTA) "▶ Continuar" else "▶ Atender"
+        e.dental -> "🦷 Atender"
         else -> "✓ Completar"
     }
     val accionAtender = when {

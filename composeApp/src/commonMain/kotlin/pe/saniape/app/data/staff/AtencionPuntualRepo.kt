@@ -27,12 +27,52 @@ import pe.saniape.app.data.crearHttpClient
  * Alimenta el MISMO odontograma que la revisión completa.
  */
 
-/** Lo que se le hizo a una pieza ("BOCA" = toda la boca). */
-data class ItemPuntual(val diente: String, val procedimientoId: String, val precio: Double)
+/**
+ * Lo que se le hizo a una pieza ("BOCA" = toda la boca). [pendiente] = «📅 Otra
+ * cita»: queda Pendiente en el odontograma, sin tratamiento ni cobro (05/12/2026).
+ */
+data class ItemPuntual(val diente: String, val procedimientoId: String, val precio: Double, val pendiente: Boolean = false)
 
-data class ResultadoPuntual(val resumen: String, val total: Double, val consulta: Double) {
+/** Lo que quedó «para otra cita» (pieza + servicio), para ofrecer agendar. */
+data class PendientePuntual(val diente: String, val nombre: String)
+
+data class ResultadoPuntual(
+    val resumen: String, val total: Double, val consulta: Double,
+    val pendientes: List<PendientePuntual> = emptyList(),
+) {
     val porCobrar: Double get() = kotlin.math.round((total + consulta) * 100) / 100
 }
+
+/** Una pieza pendiente de antes con el servicio que la resuelve: un toque = «hoy». */
+data class PendienteDeAntes(val diente: String, val procedimientoId: String, val nombre: String)
+
+private val NO_SE_TRATA = Regex("existente|realizad", RegexOption.IGNORE_CASE)
+
+/**
+ * Lo que quedó pendiente de antes (otra cita, o una revisión sin plan): las
+ * piezas Pendientes SUELTAS (sin tratamiento ni sesión) con un servicio que las
+ * resuelve. Gemelo de `pendientesDeAntes` en components/odontologia/AtencionPuntual.tsx.
+ */
+fun pendientesDeAntes(
+    hallazgos: List<DienteHallazgo>, catalogo: List<HallazgoDental>, servicios: List<ProcedimientoRef>,
+): List<PendienteDeAntes> {
+    val porId = catalogo.associateBy { it.id }
+    val out = mutableListOf<PendienteDeAntes>()
+    for (h in hallazgos) {
+        if (h.estado != "Pendiente" || h.tratamientoId != null || h.sesionId != null) continue
+        val cat = porId[h.hallazgoId] ?: continue
+        if (cat.marcaAusente || NO_SE_TRATA.containsMatchIn(cat.nombre)) continue
+        val s = cat.procedimientoId?.let { id -> servicios.find { it.id == id } }
+            ?: buscarProcedimientoSugerido(cat.nombre, servicios) ?: continue
+        if (out.any { it.diente == h.diente && it.procedimientoId == s.id }) continue
+        out.add(PendienteDeAntes(h.diente, s.id, s.nombre))
+    }
+    return out
+}
+
+/** "36 · Resina, Boca · Profilaxis" — lo que queda para otra cita. */
+fun textoPendientes(p: List<PendientePuntual>): String =
+    p.joinToString(", ") { "${if (it.diente == BOCA) "Boca" else it.diente} · ${it.nombre}" }
 
 /** Éxito con datos, o el mensaje del servidor. */
 sealed interface RespuestaPuntual<out T> {
@@ -55,6 +95,8 @@ object AtencionPuntualRepo {
         if (!terapeutaId.isNullOrBlank()) put("terapeutaId", terapeutaId)
         put("nota", nota.trim())
         put("cobrarConsulta", cobrarConsulta)
+        // Sin piezas: vino, se lo revisó y no se le hizo nada → se cierra como consulta.
+        if (items.isEmpty()) put("soloConsulta", true)
         put("idempotency_key", idempotencia)
         putJsonArray("items") {
             items.forEach { it2 ->
@@ -62,6 +104,7 @@ object AtencionPuntualRepo {
                     put("diente", it2.diente)
                     put("procedimientoId", it2.procedimientoId)
                     put("precio", it2.precio)
+                    if (it2.pendiente) put("pendiente", true)
                 }
             }
         }
@@ -69,10 +112,16 @@ object AtencionPuntualRepo {
 
     internal fun parsearResultado(o: JsonObject): ResultadoPuntual {
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+        val pendientes = (o["pendientes"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
+            val p = e as? JsonObject ?: return@mapNotNull null
+            val d = (p["diente"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            PendientePuntual(d, (p["nombre"] as? JsonPrimitive)?.contentOrNull ?: "")
+        }
         return ResultadoPuntual(
             resumen = s("resumen") ?: "",
             total = s("total")?.toDoubleOrNull() ?: 0.0,
             consulta = s("consulta")?.toDoubleOrNull() ?: 0.0,
+            pendientes = pendientes,
         )
     }
 
