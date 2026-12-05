@@ -212,6 +212,28 @@ fun PantallaAgenda(
     // Derivación cuya evaluación se está agendando: se marca procesada SOLO si la
     // cita se guarda (antes se marcaba al abrir el form, aunque se cancelara).
     var derivacionPendiente by remember { mutableStateOf<String?>(null) }
+    // ⏳ Lista de espera (04/12/2026): la entrada que se está agendando sale de la
+    // lista al GUARDAR la cita (si se cancela el formulario, sigue esperando).
+    var esperaAgendando by remember { mutableStateOf<String?>(null) }
+    var anotandoEspera by remember { mutableStateOf(false) }
+    var recargaEspera by remember { mutableStateOf(0) }
+    var espera by remember { mutableStateOf<pe.saniape.app.data.staff.DatosListaEspera?>(null) }
+    var esperaTerapeutas by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var esperaServicios by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    val verEspera = ctx.puede("agendar") || ctx.puede("citas")
+    val puedeEditarEspera = ctx.puede("agendar")
+    // Se relee al recargarse la agenda (una cancelación nueva entra sola).
+    LaunchedEffect(verEspera, recargaEspera, vm.citasVisibles) {
+        if (!verEspera) return@LaunchedEffect
+        espera = pe.saniape.app.data.staff.ListaEsperaRepo.cargar(pe.saniape.app.data.staff.hoyClinicaIso())
+        val d = espera ?: return@LaunchedEffect
+        if (esperaTerapeutas.isEmpty() && (d.lista.isNotEmpty() || puedeEditarEspera)) {
+            esperaTerapeutas = runCatching { pe.saniape.app.data.staff.AgendaRepo.terapeutasActivos() }.getOrDefault(emptyList()).map { it.id to it.nombre }
+        }
+        if (esperaServicios.isEmpty() && (d.lista.any { it.procedimientoId != null } || puedeEditarEspera)) {
+            esperaServicios = runCatching { pe.saniape.app.data.staff.PacientesRepo.procedimientos() }.getOrDefault(emptyList()).map { it.id to it.nombre }
+        }
+    }
     // Resumen clínico (popup al tocar el nombre) + ficha completa que abre desde ahí.
     var resumenPacienteId by remember { mutableStateOf<String?>(null) }
     // La cita desde la que se tocó el nombre: si la ficha no abre, se vuelve a su detalle.
@@ -651,10 +673,13 @@ fun PantallaAgenda(
             onGuardada = { fecha ->
                 derivacionPendiente?.let { vm.marcarDerivacion(it) }
                 derivacionPendiente = null
+                // Agendada desde la lista de espera: sale de la lista con su cita.
+                esperaAgendando?.let { id -> scope.launch { pe.saniape.app.data.staff.ListaEsperaRepo.marcarAgendado(id); recargaEspera++ } }
+                esperaAgendando = null
                 vm.citaGuardadaEn(fecha)
             },
             onListo = { creandoCita = false; prefillEval = null; vm.refrescar() },
-            onCancelar = { creandoCita = false; prefillEval = null; derivacionPendiente = null },
+            onCancelar = { creandoCita = false; prefillEval = null; derivacionPendiente = null; esperaAgendando = null },
         )
         return
     }
@@ -899,7 +924,13 @@ fun PantallaAgenda(
                     pe.saniape.app.data.staff.atendidasSinCobrar(vm.citasVisibles, vm.hoy).first.takeIf { it.isNotEmpty() } else null
                 val avisoBanners = vm.bannersVisibles
                 val avisoSinProxima = vm.sinProxima?.takeIf { it.items.isNotEmpty() && vm.busqueda.isBlank() && ctx.puede("agendar") }
-                val hayAvisos = avisoPedidos != null || avisoSinCobrar != null || avisoSinProxima != null ||
+                val avisoEspera = espera?.takeIf { verEspera && vm.busqueda.isBlank() && (it.lista.isNotEmpty() || puedeEditarEspera) }
+                val huecosEspera = avisoEspera?.let { d ->
+                    val ahora = kotlinx.datetime.Clock.System.now().toLocalDateTime(pe.saniape.app.data.staff.ZONA_CLINICA)
+                    pe.saniape.app.data.staff.ReglasListaEspera.huecosLiberados(d.canceladas, d.activas, d.lista, vm.hoy,
+                        "${ahora.hour.toString().padStart(2, '0')}:${ahora.minute.toString().padStart(2, '0')}")
+                } ?: emptyList()
+                val hayAvisos = avisoPedidos != null || avisoSinCobrar != null || avisoSinProxima != null || avisoEspera != null ||
                     (avisoBanners != null && (avisoBanners.derivaciones.isNotEmpty() || avisoBanners.vencidas.isNotEmpty() || avisoBanners.manana.isNotEmpty()))
                 if (hayAvisos) item(key = "avisos-agenda") {
                     var avisoAbierto by remember { mutableStateOf<String?>(null) }
@@ -963,6 +994,29 @@ fun PantallaAgenda(
                                 avisoAbierto = avisoAbierto,
                                 soloChips = soloChips,
                                 onAlternar = alternar,
+                            )
+                        }
+                        avisoEspera?.takeIf { ver("lista-espera") }?.let { d ->
+                            pe.saniape.app.ui.clinica.agenda.componentes.AvisoListaEspera(
+                                datos = d, huecos = huecosEspera,
+                                terapeutas = esperaTerapeutas, servicios = esperaServicios,
+                                clinicaNombre = ctx.clinicaNombre.ifBlank { "la clínica" },
+                                puedeEditar = puedeEditarEspera,
+                                abierto = !soloChips, onAlternar = { alternar("lista-espera") },
+                                onAgendar = { a ->
+                                    val hoyClin = pe.saniape.app.data.staff.hoyClinicaIso()
+                                    val fecha = a.fecha ?: pe.saniape.app.data.staff.fechaParaNuevaCita(vm.fechaSel, hoyClin)
+                                    esperaAgendando = a.entradaId
+                                    prefillEval = PrefillCita(
+                                        tipo = "Consulta",
+                                        pacienteId = a.pacienteId, pacienteNombre = a.pacienteNombre,
+                                        fecha = fecha,
+                                        hora = a.hora ?: pe.saniape.app.data.staff.horaInicialNuevaCita(fecha, hoyClin, pe.saniape.app.ui.proximaHoraEnPunto()),
+                                        terapeutaId = a.terapeutaId,
+                                    )
+                                },
+                                onAnotar = { anotandoEspera = true },
+                                onCambio = { recargaEspera++ },
                             )
                         }
                         avisoSinProxima?.takeIf { ver(AVISO_SIN_PROXIMA) }?.let { sp ->
@@ -1303,6 +1357,14 @@ fun PantallaAgenda(
     }
 
     // ── Modales ──
+    // ⏳ «＋ Anotar en lista de espera».
+    if (anotandoEspera) {
+        pe.saniape.app.ui.clinica.agenda.componentes.DialogoAnotarEspera(
+            terapeutas = esperaTerapeutas, servicios = esperaServicios,
+            onCerrar = { anotandoEspera = false },
+            onGuardado = { anotandoEspera = false; recargaEspera++ },
+        )
+    }
     // "🩺 Triaje": solo las mediciones que toma la clínica. Se cierra al quedar
     // registrado (servidor o cola); el "no" del servidor se muestra adentro.
     triajeCita?.takeIf { verHc }?.let { cita ->

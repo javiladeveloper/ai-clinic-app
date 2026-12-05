@@ -237,6 +237,8 @@ private fun PantallaFichaPacienteContenido(
     var ofertaPrimera by remember { mutableStateOf<OfertaPrimeraCita?>(null) }
     var creandoTratamiento by remember { mutableStateOf(false) }
     var ampliarTratamiento by remember { mutableStateOf<TratamientoPaciente?>(null) }
+    // Sesiones que sugirió «💡 Analizar evolución» (null = el ampliar de siempre, vacío).
+    var ampliarSugeridas by remember { mutableStateOf<Int?>(null) }
     // «✓ Dar de alta» pedido desde la agenda: (tratamiento, señal) para su tarjeta.
     var altaPedida by remember { mutableStateOf<Pair<String, Int>?>(null) }
     // «💰 Cobrar N U» del mapa de estética (flujo #1): (tratamiento, señal) → «Registrar pago» en su tarjeta.
@@ -1368,7 +1370,7 @@ private fun PantallaFichaPacienteContenido(
                         return@LaunchedEffect
                     }
                     when (ap.accion) {
-                        pe.saniape.app.data.staff.AccionTratamientoFicha.AMPLIAR -> ampliarTratamiento = t
+                        pe.saniape.app.data.staff.AccionTratamientoFicha.AMPLIAR -> { ampliarSugeridas = null; ampliarTratamiento = t }
                         pe.saniape.app.data.staff.AccionTratamientoFicha.ALTA -> altaPedida = t.id to ((altaPedida?.second ?: 0) + 1)
                     }
                 }
@@ -1398,7 +1400,8 @@ private fun PantallaFichaPacienteContenido(
                         recetaDe = recetaEnTarjeta,
                         onRecargar = { recargar() },
                         onEditarTrat = { editarTratamiento = it },
-                        onAmpliarTrat = { ampliarTratamiento = it },
+                        onAmpliarTrat = { ampliarSugeridas = null; ampliarTratamiento = it },
+                        onAmpliarTratCon = { t, n -> ampliarSugeridas = n; ampliarTratamiento = t },
                         onCambiarEstadoTrat = { tId, est -> scope.launch {
                             val ok = PacientesRepo.cambiarEstadoTratamiento(tId, est)
                             if (ok) pe.saniape.app.ui.Toaster.exito("Tratamiento actualizado") else pe.saniape.app.ui.Toaster.error("No se pudo actualizar")
@@ -2153,6 +2156,7 @@ private fun PantallaFichaPacienteContenido(
     ampliarTratamiento?.let { t ->
         ModalAmpliarTratamiento(
             t = t,
+            sesionesSugeridas = ampliarSugeridas,
             onCancelar = { ampliarTratamiento = null },
             onConfirmar = { sesionesExtra, montoExtra, nota ->
                 ampliarTratamiento = null
@@ -3776,6 +3780,7 @@ private fun ContenidoAtenciones(
     onRecargar: () -> Unit,
     onEditarTrat: (TratamientoPaciente) -> Unit,
     onAmpliarTrat: (TratamientoPaciente) -> Unit,
+    onAmpliarTratCon: ((TratamientoPaciente, Int) -> Unit)? = null,
     onCambiarEstadoTrat: (String, String) -> Unit,
     onCrearSesion: (TratamientoPaciente) -> Unit,
     onNuevoTratamiento: () -> Unit,
@@ -3865,7 +3870,7 @@ private fun ContenidoAtenciones(
             onCompletarSesion = onCompletarSesion,
             receta = recetaDe(t),
             onCambioRealizado = onRecargar,
-            onEditar = onEditarTrat, onAmpliar = onAmpliarTrat,
+            onEditar = onEditarTrat, onAmpliar = onAmpliarTrat, onAmpliarCon = onAmpliarTratCon,
             onCambiarEstadoTrat = onCambiarEstadoTrat,
             onCrearSesion = onCrearSesion,
             // Derivar: requiere plan Premium Y que la clínica tenga >1 especialidad

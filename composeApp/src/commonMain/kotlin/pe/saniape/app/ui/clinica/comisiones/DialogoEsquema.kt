@@ -185,16 +185,33 @@ internal fun DialogoEsquema(
                 CampoNumero(f.montoPaq, "cualquiera", Modifier.width(130.dp)) { f = f.copy(montoPaq = it) }
             }
             Ayuda("Si lo llenas, un paquete cobrado a otro precio (más caro o con descuento) no cuenta. Vacío = cuenta cualquier monto.")
+            // Con el reparto encendido la renovación nunca es de quien la vendió: "solo nuevos" fijo.
             Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { f = f.copy(soloNuevos = !f.soloNuevos) },
+                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !f.conReparto) { f = f.copy(soloNuevos = !f.soloNuevos) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = f.soloNuevos, onCheckedChange = { f = f.copy(soloNuevos = it) },
+                Checkbox(checked = f.soloNuevosEfectivo, onCheckedChange = { f = f.copy(soloNuevos = it) }, enabled = !f.conReparto,
                     colors = CheckboxDefaults.colors(checkedColor = c.navy))
                 Column(Modifier.weight(1f)) {
                     Text("Solo ${LocalTerminologiaPaciente.current.pacientes} nuevos", color = c.texto, fontSize = 14.sp)
                     Text("Las renovaciones no cuentan: si el ${LocalTerminologiaPaciente.current.paciente} ya había pagado un paquete antes, el siguiente no suma.",
                         color = c.textoSuave, fontSize = 11.sp)
+                }
+            }
+            if (f.tipo == "porcentaje") {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable { f = f.copy(alEquipo = !f.alEquipo, soloNuevos = f.soloNuevos || !f.alEquipo) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = f.alEquipo, onCheckedChange = { f = f.copy(alEquipo = it, soloNuevos = f.soloNuevos || it) },
+                        colors = CheckboxDefaults.colors(checkedColor = c.navy))
+                    Column(Modifier.weight(1f)) {
+                        Text("Las renovaciones se reparten entre todo el equipo", color = c.texto, fontSize = 14.sp)
+                        Text("Quien vende un paquete nuevo se lleva su parte. Cuando un ${LocalTerminologiaPaciente.current.paciente} renueva, esa parte se junta con la de todas las renovaciones del mes y se divide en partes iguales entre las personas de este esquema.",
+                            color = c.textoSuave, fontSize = 11.sp)
+                    }
                 }
             }
         }

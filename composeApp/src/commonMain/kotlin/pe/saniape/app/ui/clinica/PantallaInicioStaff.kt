@@ -311,6 +311,9 @@ fun PantallaInicioStaff(
 
             // Pull-to-refresh: deslizar hacia abajo recarga stats + notificaciones.
             var refrescando by remember { mutableStateOf(false) }
+            // 🎯 Meta del día: se relee con el pull-to-refresh.
+            var recargaMetaDia by remember { mutableStateOf(0) }
+            val metaDelDia = pe.saniape.app.ui.clinica.finanzas.rememberMetaDelDia(recargaMetaDia)
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
                 isRefreshing = refrescando,
                 onRefresh = {
@@ -319,6 +322,7 @@ fun PantallaInicioStaff(
                         runCatching { DashboardRepo.stats(conCola) }.onSuccess { stats = it }
                         notifs = runCatching { pe.saniape.app.data.staff.NotificacionesRepo.listar() }.getOrDefault(notifs)
                         metas = pe.saniape.app.data.staff.MetasRepo.mias()
+                        recargaMetaDia++
                         refrescando = false
                     }
                 },
@@ -357,6 +361,14 @@ fun PantallaInicioStaff(
                 // dueño, 2026-08-14).
                 items(metas) { meta ->
                     TarjetaMeta(meta)
+                }
+
+                // ── 🎯 META DEL DÍA (de todo el equipo): donde ya se mira, y el
+                // Admin la pone ahí mismo. Sin meta solo el Admin ve la invitación.
+                if (metaDelDia.mostrar(enInicio = true)) {
+                    item(key = "meta-del-dia") {
+                        pe.saniape.app.ui.clinica.finanzas.TarjetaMetaDelDia(metaDelDia)
+                    }
                 }
 
                 // Avisos del celular apagados. Android deja de preguntar cuando ya

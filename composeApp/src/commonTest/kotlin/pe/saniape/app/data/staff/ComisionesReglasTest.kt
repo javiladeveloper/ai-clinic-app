@@ -44,12 +44,12 @@ class ComisionesReglasTest {
 
     @Test
     fun aQuienSaleSolaNuncaSeLePagaDesdeAca() {
-        assertTrue(R.puedePagar(avance()))
-        assertFalse(R.puedePagar(avance(liquidacion = "egreso")))
-        assertFalse(R.puedePagar(avance(pagado = PagoComisionRef("p1", 300.0, "2026-10-01"))))
-        assertFalse(R.puedePagar(avance(aCobrar = 0.0)))
+        assertTrue(R.puedePagar(esquema(), avance()))
+        assertFalse(R.puedePagar(esquema(), avance(liquidacion = "egreso")))
+        assertFalse(R.puedePagar(esquema(), avance(pagado = PagoComisionRef("p1", 300.0, "2026-10-01"))))
+        assertFalse(R.puedePagar(esquema(), avance(aCobrar = 0.0)))
         // El profesional no recibe montos: nunca hay botón.
-        assertFalse(R.puedePagar(avance(aCobrar = null)))
+        assertFalse(R.puedePagar(esquema(), avance(aCobrar = null)))
     }
 
     @Test
@@ -60,6 +60,31 @@ class ComisionesReglasTest {
             avance(80.0, liquidacion = "egreso"),
         )))
         assertEquals(350.0, R.totalAPagar(lista))
+    }
+
+    @Test
+    fun conRepartoAQuienSaleSolaSeLePagaSuParte() {
+        val p = esquema(tipo = "porcentaje").copy(renovacionesAlEquipo = true)
+        val sola = avance(42.0, liquidacion = "egreso").copy(reparto = RepartoComision(cantidad = 3, personas = 6, bolsa = 252.0, aCobrar = 42.0))
+        assertTrue(R.puedePagar(p, sola))
+        assertFalse(R.puedePagar(esquema(tipo = "porcentaje"), sola))
+        assertEquals(42.0, R.totalAPagar(listOf(p.copy(avances = listOf(sola)))))
+        assertTrue(R.textoPagar(sola).startsWith("Pagar su parte del reparto"))
+        assertEquals("+ reparto: 3 renovaciones de la clínica (S/ 252.00 ÷ 6 = S/ 42.00)", R.lineaReparto(sola))
+        assertEquals("Sin renovaciones para repartir aún", R.lineaReparto(avance().copy(reparto = RepartoComision())))
+        assertNull(R.lineaReparto(avance()))
+    }
+
+    @Test
+    fun repartoEnciendeSoloNuevosAlGuardar() {
+        val f = FormEsquema(tipo = "porcentaje", nombre = "10 %", porcentaje = "10", alEquipo = true)
+        val b = R.cuerpoGuardar(f, "n1")
+        assertEquals("true", (b["soloPacientesNuevos"] as JsonPrimitive).content)
+        assertEquals("true", (b["renovacionesAlEquipo"] as JsonPrimitive).content)
+        // En pirámide no aplica.
+        val t = R.cuerpoGuardar(FormEsquema(tipo = "tramos", nombre = "P", alEquipo = true), "n2")
+        assertEquals("false", (t["renovacionesAlEquipo"] as JsonPrimitive).content)
+        assertEquals("false", (t["soloPacientesNuevos"] as JsonPrimitive).content)
     }
 
     @Test
@@ -254,7 +279,7 @@ class ComisionesReglasTest {
         assertFalse(p.esAdmin)
         assertNull(p.plantillas[0].avances[0].aCobrar)
         assertNull(p.plantillas[0].tramos[0].monto_bono)
-        assertFalse(R.puedePagar(p.plantillas[0].avances[0]))
+        assertFalse(R.puedePagar(p.plantillas[0], p.plantillas[0].avances[0]))
     }
 
     @Test

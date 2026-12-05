@@ -430,6 +430,7 @@ private fun TarjetaEsquemaAdmin(
                     Column(Modifier.weight(1f)) {
                         Text(a.nombre, color = c.texto, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(ReglasComisiones.lineaAvance(p, a), color = c.textoSuave, fontSize = 12.sp)
+                        ReglasComisiones.lineaReparto(a)?.let { Text(it, color = c.textoSuave, fontSize = 12.sp) }
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(ReglasComisiones.titularAvance(p, a), color = c.navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -450,13 +451,14 @@ private fun TarjetaEsquemaAdmin(
                         modifier = Modifier.align(Alignment.End).padding(top = 4.dp).clip(RoundedCornerShape(6.dp))
                             .clickable(enabled = !ocupado) { onAnular(a) }.padding(4.dp))
                 }
-                // A quien se le liquida SOLA no se le paga desde acá: se pagaría dos veces.
-                if (a.liquidacion == "egreso") {
+                // A quien se le liquida SOLA no se le paga desde acá: se pagaría dos veces
+                // (salvo su parte del reparto de renovaciones).
+                if (!ReglasComisiones.seLePagaAca(p, a)) {
                     Text("Se le paga desde Finanzas · egresos por comisión. Acá no se paga para no duplicarlo.",
                         color = c.textoSuave, fontSize = 11.sp, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                } else if (ReglasComisiones.puedePagar(a)) {
+                } else if (ReglasComisiones.puedePagar(p, a)) {
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
-                        BotonFin("Pagar ${dineroActivo(a.aCobrar ?: 0.0)}", color = c.ok, habilitado = !ocupado) { onPagar(a) }
+                        BotonFin(ReglasComisiones.textoPagar(a), color = c.ok, habilitado = !ocupado) { onPagar(a) }
                     }
                 }
             }

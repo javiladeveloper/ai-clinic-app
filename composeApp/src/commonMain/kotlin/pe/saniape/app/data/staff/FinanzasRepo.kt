@@ -349,6 +349,21 @@ object FinanzasRepo {
             sedeActual()?.let { put("sede", it) }
         })
 
+    /** La meta del día de HOY (todo el equipo ve el avance). null = no se pudo leer. */
+    suspend fun metaDelDia(): EstadoMetaDia? {
+        val r = llamar { tk ->
+            http.get("${Supabase.SITE_URL}/api/staff/caja/meta-dia") {
+                header("Authorization", "Bearer $tk")
+                sedeActual()?.let { parameter("sede", it) }
+            }
+        }
+        return if (r.ok) r.cuerpo?.let { MetaDelDia.parsear(it) } else null
+    }
+
+    /** Saca el premio de la meta del día (egreso «Meta del día», uno por día y sede). */
+    suspend fun sacarPremioMeta(): RespuestaFinanzas =
+        post("/api/staff/caja/meta-dia", buildJsonObject { sedeActual()?.let { put("sede", it) } })
+
     /** Cierra la caja del día (o actualiza el cierre si ya estaba cerrada). */
     suspend fun cerrar(fecha: String, contado: Double, nota: String?, actualizar: Boolean): RespuestaFinanzas {
         val cuerpo = buildJsonObject {

@@ -139,6 +139,8 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
                         .mapValues { (_, v) -> v.sumOf { it.monto } }
                         .entries.sortedByDescending { it.value }
 
+                    // Se relee con cada cobro o gasto nuevo de la caja.
+                    val metaDelDia = pe.saniape.app.ui.clinica.finanzas.rememberMetaDelDia(lista.size)
                     LazyColumn(
                         Modifier.fillMaxSize().padding(horizontal = Sania.dim.lg),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -150,6 +152,14 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
                                 CajaStat("Ingresos", totalIn, c.ok, Modifier.weight(1f))
                                 CajaStat("Egresos", totalEg, c.error, Modifier.weight(1f))
                                 CajaStat("Neto", totalIn - totalEg, c.navy, Modifier.weight(1f))
+                            }
+                        }
+                        // 🎯 Meta del día: avance y «Sacar S/ 15 para la cajita» sin ir a Finanzas.
+                        if (metaDelDia.mostrar(enInicio = false)) {
+                            item {
+                                pe.saniape.app.ui.clinica.finanzas.TarjetaMetaDelDia(metaDelDia, enInicio = false) {
+                                    scope.launch { cargar() }
+                                }
                             }
                         }
                         // Desglose de ingresos por método (lo que se cuadra al cierre)

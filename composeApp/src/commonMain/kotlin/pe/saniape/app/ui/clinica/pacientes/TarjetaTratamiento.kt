@@ -132,6 +132,8 @@ fun TarjetaTratamiento(
     onCambioRealizado: () -> Unit,               // refrescar ficha tras acción
     onEditar: (TratamientoPaciente) -> Unit = {},
     onAmpliar: (TratamientoPaciente) -> Unit = {},
+    /** «💡 Analizar evolución» → «Ampliar N»: abre el ampliar con las sesiones sugeridas. */
+    onAmpliarCon: ((TratamientoPaciente, Int) -> Unit)? = null,
     onCambiarEstadoTrat: (tratamientoId: String, estado: String) -> Unit = { _, _ -> },
     onCrearSesion: (TratamientoPaciente) -> Unit = {},
     onDerivar: (TratamientoPaciente) -> Unit = {},
@@ -477,6 +479,13 @@ fun TarjetaTratamiento(
                         onAmpliar = if (puedeSesionesEf) ({ onAmpliar(t) }) else null,
                         onNuevoPaquete = if (puedeSesionesEf && t.procedimientoId != null) ({ onNuevoPaquete(t) }) else null,
                     )
+                    // 💡 Plus + historia clínica: la IA lee la evolución y sugiere alta / ampliar / reevaluar.
+                    if (puedeIAEf) {
+                        pe.saniape.app.ui.clinica.fisio.AnalizarEvolucionBoton(
+                            tratamientoId = t.id,
+                            onAmpliar = if (puedeSesionesEf) ({ n -> onAmpliarCon?.invoke(t, n) ?: onAmpliar(t) }) else null,
+                        )
+                    }
                 }
         }
 

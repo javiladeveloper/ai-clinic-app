@@ -53,6 +53,20 @@ data class AvanceComision(
     val propioPresente: Boolean = false,
     val liquidacion: String? = null,
     val metodoPago: String? = null,
+    /** Renovaciones al equipo: su parte de la bolsa de toda la clínica (montos solo para el Admin). */
+    val reparto: RepartoComision? = null,
+)
+
+/**
+ * Renovaciones al equipo (INHALA, 2026-12-04): el % de TODAS las renovaciones
+ * de la clínica se divide en partes iguales entre las personas del esquema.
+ */
+@Serializable
+data class RepartoComision(
+    val cantidad: Int = 0,
+    val personas: Int = 0,
+    val bolsa: Double? = null,
+    val aCobrar: Double? = null,
 )
 
 @Serializable
@@ -67,6 +81,8 @@ data class EsquemaComision(
     val minSesiones: Int? = null,
     val maxSesiones: Int? = null,
     val soloPacientesNuevos: Boolean = false,
+    /** El % de las renovaciones de la clínica se reparte entre las personas del esquema. */
+    val renovacionesAlEquipo: Boolean = false,
     val montoPaquete: Double? = null,
     val etiquetaRango: String = "",
     val periodoMeses: Int = 1,
@@ -194,6 +210,8 @@ data class FormEsquema(
     val minSes: String = "",
     val maxSes: String = "",
     val soloNuevos: Boolean = false,
+    /** Renovaciones al equipo (solo esquema por porcentaje): enciende "solo nuevos". */
+    val alEquipo: Boolean = false,
     val montoPaq: String = "",
     val periodoMeses: String = "1",
     val tramos: List<TramoForm> = ReglasComisiones.NIVELES_SUGERIDOS.map { TramoForm(nombre = it) },
@@ -205,6 +223,10 @@ data class FormEsquema(
     val porEvaluaciones: Boolean get() = tipo == "tramos" && unidad == "evaluaciones"
     /** "Un % de lo que cobra" con monto fijo por paquete. */
     val esFijo: Boolean get() = tipo == "porcentaje" && calculo == "monto_fijo"
+    /** El reparto de renovaciones aplica solo a un esquema por porcentaje (o monto fijo). */
+    val conReparto: Boolean get() = tipo == "porcentaje" && alEquipo
+    /** Con reparto, la renovación nunca es de quien la vendió: "solo nuevos" va encendido. */
+    val soloNuevosEfectivo: Boolean get() = soloNuevos || conReparto
     fun ajusteDe(id: String): AjusteForm = ajustes[id] ?: AjusteForm()
 
     companion object {
@@ -223,6 +245,7 @@ data class FormEsquema(
                 minSes = p.minSesiones?.toString() ?: "",
                 maxSes = p.maxSesiones?.toString() ?: "",
                 soloNuevos = p.soloPacientesNuevos,
+                alEquipo = p.renovacionesAlEquipo,
                 montoPaq = num(p.montoPaquete),
                 periodoMeses = p.periodoMeses.toString(),
                 tramos = if (p.tramos.isNotEmpty()) p.tramos.map { TramoForm(it.nombre, num(it.objetivo), num(it.monto_bono)) }
@@ -320,7 +343,8 @@ object ReglasComisiones {
     fun subtituloEsquema(p: EsquemaComision): String = buildString {
         append(if (p.unidad == "evaluaciones") "Evaluaciones atendidas" else p.etiquetaRango)
         p.montoPaquete?.let { append(" · solo de ${simboloActivo()} ${numTxt(it)}") }
-        if (p.soloPacientesNuevos) append(" · solo pacientes nuevos")
+        if (p.renovacionesAlEquipo) append(" · renovaciones al equipo")
+        else if (p.soloPacientesNuevos) append(" · solo pacientes nuevos")
         append(" · ")
         append(if (p.periodoMeses == 1) "cada mes" else "cada ${p.periodoMeses} meses")
     }
@@ -329,13 +353,33 @@ object ReglasComisiones {
     fun rangosDistintos(lista: List<EsquemaComision>): List<Pair<String, String>> =
         lista.map { it.desde to it.hasta }.distinct()
 
-    /** Lo pendiente de pagar DESDE ACÁ: a quien le sale sola al cobrar ya se le pagó en cada cobro. */
-    fun totalAPagar(lista: List<EsquemaComision>): Double =
-        lista.sumOf { p -> p.avances.sumOf { a -> if (a.pagado != null || a.liquidacion == "egreso") 0.0 else (a.aCobrar ?: 0.0) } }
+    /**
+     * ¿Se le paga DESDE ACÁ? A quien le sale sola al cobrar no (se le pagaría dos
+     * veces)… salvo con reparto de renovaciones: ahí se le paga SU PARTE del
+     * reparto (el servidor ya le manda solo eso en aCobrar). Como la web.
+     */
+    fun seLePagaAca(p: EsquemaComision, a: AvanceComision): Boolean =
+        a.liquidacion != "egreso" || p.renovacionesAlEquipo
 
-    /** ¿Se le ofrece "Pagar"? A quien le sale sola al cobrar NO (se le pagaría dos veces). */
-    fun puedePagar(a: AvanceComision): Boolean =
-        a.liquidacion != "egreso" && a.pagado == null && (a.aCobrar ?: 0.0) > 0.0
+    /** Lo pendiente de pagar DESDE ACÁ. */
+    fun totalAPagar(lista: List<EsquemaComision>): Double =
+        lista.sumOf { p -> p.avances.sumOf { a -> if (a.pagado != null || !seLePagaAca(p, a)) 0.0 else (a.aCobrar ?: 0.0) } }
+
+    /** ¿Se le ofrece "Pagar"? */
+    fun puedePagar(p: EsquemaComision, a: AvanceComision): Boolean =
+        seLePagaAca(p, a) && a.pagado == null && (a.aCobrar ?: 0.0) > 0.0
+
+    /** Texto del botón: a quien le sale sola, solo se le paga su parte del reparto. */
+    fun textoPagar(a: AvanceComision): String =
+        (if (a.liquidacion == "egreso") "Pagar su parte del reparto " else "Pagar ") + dineroActivo(a.aCobrar ?: 0.0)
+
+    /** La línea del reparto bajo la persona (null = el esquema no reparte). */
+    fun lineaReparto(a: AvanceComision): String? {
+        val r = a.reparto ?: return null
+        if (r.cantidad == 0) return "Sin renovaciones para repartir aún"
+        val base = "+ reparto: ${r.cantidad} ${if (r.cantidad == 1) "renovación" else "renovaciones"} de la clínica"
+        return if (r.bolsa != null) "$base (${dineroActivo(r.bolsa)} ÷ ${r.personas} = ${dineroActivo(r.aCobrar ?: 0.0)})" else base
+    }
 
     /** Texto del enlace de anular: un corte de arranque en 0 no es "un pago de S/ 0.00". */
     fun textoAnular(u: UltimoPagoComision): String =
@@ -359,7 +403,7 @@ object ReglasComisiones {
             ". Solo cuentan paquetes; las sesiones sueltas no suman."
         p.tipo == "porcentaje" -> "Acumula un porcentaje de cada paquete pagado. Sin niveles ni objetivo."
         else -> "Bono único al alcanzar el objetivo."
-    }
+    } + (if (p.renovacionesAlEquipo) " Las renovaciones no son de quien las vendió: su parte de toda la clínica se reparte en partes iguales entre las personas del esquema." else "")
 
     /** Lo que se ve debajo del titular (Admin). */
     fun montoAvance(p: EsquemaComision, a: AvanceComision): String = when {
@@ -437,7 +481,8 @@ object ReglasComisiones {
         put("unidad", if (porEval) "evaluaciones" else "paquetes")
         put("minSesiones", if (porEval) null else numero(f.minSes))
         put("maxSesiones", if (porEval) null else numero(f.maxSes))
-        put("soloPacientesNuevos", !porEval && f.soloNuevos)
+        put("soloPacientesNuevos", !porEval && f.soloNuevosEfectivo)
+        put("renovacionesAlEquipo", !porEval && f.conReparto)
         put("montoPaquete", if (porEval) null else numero(f.montoPaq))
         put("periodoMeses", f.periodoMeses.trim().toIntOrNull()?.takeIf { it > 0 } ?: 1)
         put("porcentaje", if (f.tipo == "porcentaje" && !f.esFijo) numero(f.porcentaje) else null)

@@ -111,6 +111,8 @@ data class TratamientoNuevo(
     val avisarEvaluacionPendiente: Boolean = false,
     /** 🦷 Odontología, tratamiento directo: las piezas del odontograma que cubre (las ata el servidor). */
     val hallazgoIds: List<String> = emptyList(),
+    /** ¿Quién cerró la venta del paquete? (comisión por venta). null = la que atiende. */
+    val vendidoPor: String? = null,
 ) {
     /** Cuánto dura la cita con todos sus servicios (null = sin servicios agregados). */
     val duracionServicios: Int? get() = servicios.takeIf { it.size > 1 }?.sumOf { it.duracion ?: 30 }
@@ -250,6 +252,8 @@ fun ModalCrearTratamiento(
     var terapeuta by remember { mutableStateOf<TerapeutaConEsp?>(null) }
     var evaluacion by remember { mutableStateOf<EvaluacionRef?>(null) }
     var modalidad by remember { mutableStateOf("Paquete") }
+    // ¿Quién cerró la venta? (paquete, 2+ profesionales). null = la misma que atiende.
+    var vendidoPor by remember { mutableStateOf<TerapeutaConEsp?>(null) }
     var totalSesiones by remember { mutableStateOf("10") }
     var precioPaquete by remember { mutableStateOf("") }
     var precioPorSesion by remember { mutableStateOf("") }
@@ -728,6 +732,10 @@ fun ModalCrearTratamiento(
                                     indicacionesAntes = medicacionPlantilla,
                                     fechaInicio = if (esUnidades) null else fechaInicio,
                                     hallazgoIds = if (dentalCtx) piezasIds else emptyList(),
+                                    vendidoPor = vendidoPor?.id?.takeIf {
+                                        usaSesiones && modalidadFinal == "Paquete" &&
+                                            it != (if (miTerapeutaId != null) miTerapeutaId else terapeuta?.id)
+                                    },
                                 )
     }
 
@@ -1118,6 +1126,20 @@ fun ModalCrearTratamiento(
                                     CampoNum(precioPaquete, ayuda = if (referenciaPaquete > 0) "Ej. ${formatoNum(referenciaPaquete)}" else null) { precioPaquete = it }
                                 }
                             }
+                            // Quién cerró la venta (comisión por venta): con 2+ profesionales.
+                            // Vacío = la que atiende; casi siempre es la misma (como la web).
+                            if (terapeutas.size > 1) {
+                                val atiendeId = if (miTerapeutaId != null) miTerapeutaId else terapeuta?.id
+                                val atiende = terapeutas.find { it.id == atiendeId }?.nombre
+                                val misma = if (atiende != null) "La misma que atiende ($atiende)" else "La que atiende"
+                                Spacer(Modifier.height(8.dp))
+                                Etq("¿Quién cerró la venta?")
+                                SelectorLista(
+                                    listOf(TerapeutaConEsp("", misma, emptyList())) + terapeutas.filter { it.id != atiendeId },
+                                    vendidoPor?.takeIf { it.id != atiendeId }, { it.nombre }, misma,
+                                ) { t -> vendidoPor = t.takeIf { it.id.isNotEmpty() } }
+                                Text("Para la comisión por venta del paquete.", color = c.textoSuave, fontSize = 11.sp)
+                            }
                             if (faltaPrecioPaquete) {
                                 Text("Pon el precio del paquete para poder crearlo. Si es gratis, escribe 0.",
                                     color = c.error, fontSize = 11.sp, fontWeight = FontWeight.Bold,
@@ -1420,6 +1442,7 @@ private fun cuerpoDe(pacienteId: String, nuevo: TratamientoNuevo) = PacientesRep
     hallazgoIds = nuevo.hallazgoIds,
     servicios = nuevo.servicios,
     avisarEvaluacionPendiente = nuevo.avisarEvaluacionPendiente,
+    vendidoPor = nuevo.vendidoPor,
 )
 
 /**
@@ -1657,10 +1680,12 @@ fun ModalAmpliarTratamiento(
     t: pe.saniape.app.data.staff.TratamientoPaciente,
     onCancelar: () -> Unit,
     onConfirmar: (sesionesExtra: Int, montoExtra: Double, nota: String?) -> Unit,
+    /** Las que sugirió «💡 Analizar evolución» (se pueden cambiar). null = vacío. */
+    sesionesSugeridas: Int? = null,
 ) {
     val moneda = pe.saniape.app.ui.monedaUI()
     val c = Sania.colors
-    var sesiones by remember { mutableStateOf("") }
+    var sesiones by remember { mutableStateOf(sesionesSugeridas?.toString() ?: "") }
     var monto by remember { mutableStateOf("") }
     var nota by remember { mutableStateOf("") }
     // Precio de lista de la ampliación (como la web): N × el precio de la sesión.

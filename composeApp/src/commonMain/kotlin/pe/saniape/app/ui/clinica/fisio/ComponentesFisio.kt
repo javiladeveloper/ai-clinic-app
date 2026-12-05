@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -269,6 +270,68 @@ fun AvisoRenovacion(restantes: Int, onAmpliar: (() -> Unit)?, onNuevoPaquete: ((
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * «💡 Analizar evolución» (plan Plus, 04/12/2026) — gemelo de AnalizarEvolucion.tsx.
+ * La IA sugiere alta / ampliar N / reevaluar con el porqué; el profesional decide.
+ * [onAmpliar] (n) abre el ampliar de siempre con las sesiones sugeridas.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AnalizarEvolucionBoton(tratamientoId: String, onAmpliar: ((Int) -> Unit)?) {
+    val c = Sania.colors
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var analisis by androidx.compose.runtime.remember(tratamientoId) {
+        androidx.compose.runtime.mutableStateOf<pe.saniape.app.data.staff.AnalisisEvolucion?>(null)
+    }
+    var error by androidx.compose.runtime.remember(tratamientoId) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var cargando by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    fun analizar() {
+        if (cargando) return
+        cargando = true; error = null; analisis = null
+        scope.launch {
+            val (a, e) = pe.saniape.app.data.staff.AnalisisEvolucionRepo.analizar(tratamientoId)
+            analisis = a; error = if (a == null) e else null
+            cargando = false
+        }
+    }
+    @Composable
+    fun Boton(texto: String, relleno: Boolean, onClick: () -> Unit) {
+        Box(Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).background(if (relleno) c.navy else c.superficie)
+            .border(1.dp, c.navy.copy(alpha = 0.4f), RoundedCornerShape(Sania.shape.sm.dp))
+            .clickable(enabled = !cargando, onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Text(texto, color = if (relleno) c.sobreNavy else c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    val a = analisis
+    val e = error
+    if (a == null && e == null) {
+        Boton(if (cargando) "✨ Analizando…" else "💡 Analizar evolución", false) { analizar() }
+        return
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.fondo)
+            .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        if (a != null) {
+            Text(pe.saniape.app.data.staff.AnalisisEvolucionRepo.textoSugerencia(a), color = c.navy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            if (a.porque.isNotBlank()) Text(a.porque, color = c.texto, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+            Text("Sugerencia de IA: la decisión es tuya.", color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        } else if (e != null) {
+            Text(e, color = c.texto, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (a?.sugerencia == "ampliar" && onAmpliar != null) {
+                Boton("➕ Ampliar${a.sesiones?.let { " $it" } ?: ""}", true) { onAmpliar(a.sesiones ?: 1) }
+            }
+            Boton(if (cargando) "✨ Analizando…" else "↺ Volver a analizar", false) { analizar() }
+            Text("Cerrar", color = c.textoSuave, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { analisis = null; error = null }.padding(6.dp))
         }
     }
 }

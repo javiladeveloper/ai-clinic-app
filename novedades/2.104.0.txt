@@ -1,0 +1,8 @@
+Metas del día, lista de espera y más para tu equipo.
+---
+• 🎯 Meta del día en Inicio y en la caja: el equipo ve cuánto falta y, al llegar, quien cobra saca el premio para la cajita con un toque. El administrador la pone ahí mismo.
+• ⏳ Lista de espera en la Agenda: anota a quien quiere un horario que hoy no hay; cuando alguien cancela uno que le sirve, te avisa para escribirle o agendarlo.
+• 🤝 Comisiones: las renovaciones se pueden repartir entre todo el equipo.
+• 🧾 Al crear un paquete eliges quién cerró la venta.
+• 💡 Plan Plus: la IA analiza la evolución del paciente cuando le quedan pocas sesiones.
+• 📅 Horario por fechas y, al marcar «Llegó», cuánto debe el paciente.

@@ -1462,6 +1462,8 @@ object PacientesRepo {
         servicios: List<LineaServicio> = emptyList(),
         /** Plan creado con la evaluación sin completar: el servidor avisa al profesional (20/11/2026). */
         avisarEvaluacionPendiente: Boolean = false,
+        /** ¿Quién cerró la venta del paquete? null = la que atiende (no viaja). */
+        vendidoPor: String? = null,
     ): JsonObject = buildJsonObject {
         put("accion", "crear"); put("pacienteId", pacienteId); put("procedimientoId", procedimientoId)
         if (avisarEvaluacionPendiente) put("avisarEvaluacionPendiente", true)
@@ -1469,6 +1471,7 @@ object PacientesRepo {
             put("fecha", primeraFecha); put("hora", primeraHora ?: "09:00")
         })
         if (terapeutaId != null) put("terapeutaId", terapeutaId)
+        if (!vendidoPor.isNullOrBlank()) put("vendidoPor", vendidoPor)
         put("modalidad", modalidad)
         if (totalSesiones != null) put("totalSesiones", totalSesiones)
         if (precioPaquete != null) put("precioPaquete", precioPaquete)
