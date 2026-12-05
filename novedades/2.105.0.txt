@@ -1,0 +1,6 @@
+Odontología más simple: atiende, cobra y listo.
+---
+• 🦷 La cita dental ahora dice «Atender»: tocas las piezas, eliges qué se hizo y cobras en una sola pantalla. La revisión de toda la boca sigue en la otra pestaña.
+• 📅 Cada pieza va «Hoy» u «Otra cita»: lo que queda para después no se cobra y al terminar puedes agendar la próxima con un toque.
+• ✓ ¿Solo fue consulta? Termina sin tocar piezas.
+• 🔁 En la siguiente visita aparece lo que quedó pendiente, listo para hacerlo.
