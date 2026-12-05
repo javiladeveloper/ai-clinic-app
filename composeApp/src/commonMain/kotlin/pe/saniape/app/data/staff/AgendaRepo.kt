@@ -833,7 +833,7 @@ object AgendaRepo {
 
     suspend fun tratamientosAgendables(pacienteId: String): List<TratamientoRef> {
         // El servicio trae su modalidad (cita virtual): la cita la hereda en el formulario.
-        val base = "id, estado, modalidad, terapeuta_id, diagnostico, fecha_inicio, total_sesiones, sesiones_completadas, precio_por_sesion, precio_acordado, procedimiento:procedimientos(nombre, especialidad_id"
+        val base = "id, estado, modalidad, terapeuta_id, diagnostico, fecha_inicio, total_sesiones, sesiones_completadas, precio_por_sesion, precio_acordado, procedimiento_id, procedimiento:procedimientos(nombre, especialidad_id, precio"
         suspend fun traer(cols: String) = Supabase.client.postgrest["tratamientos"]
             .select(Columns.raw(cols)) {
                 filter { eq("paciente_id", pacienteId); isIn("estado", listOf("Activo", "Completado")) }
@@ -868,7 +868,38 @@ object AgendaRepo {
                 estado = it.str("estado") ?: "Activo",
                 precioPorSesion = it.dbl("precio_por_sesion"),
                 precioAcordado = it.dbl("precio_acordado"),
+                procedimientoId = it.str("procedimiento_id"),
+                precioServicio = it.nested("procedimiento")?.dbl("precio"),
             )
+        }
+    }
+
+    /**
+     * Las sesiones de esos tratamientos y cuáles ya tienen cita: con eso se sabe qué
+     * sesión será la cita al elegir el tratamiento ([sesionDeLaCita]). La MISMA consulta
+     * que CitaForm (web). null = no se pudo leer: no se adivina (el guardado decide).
+     */
+    suspend fun sesionesParaCuenta(tratamientoIds: List<String>): Pair<Map<String, List<SesionParaCuenta>>, Set<String>>? {
+        if (tratamientoIds.isEmpty()) return emptyMap<String, List<SesionParaCuenta>>() to emptySet()
+        return try {
+            val ses = Supabase.client.postgrest["sesiones"]
+                .select(Columns.list("id, tratamiento_id, numero, estado")) {
+                    filter { isIn("tratamiento_id", tratamientoIds) }
+                }.decodeList<JsonObject>()
+            val citas = Supabase.client.postgrest["citas"]
+                .select(Columns.list("sesion_id")) {
+                    filter { isIn("tratamiento_id", tratamientoIds); eq("tipo", "Sesión"); neq("estado", "Cancelada") }
+                }.decodeList<JsonObject>()
+            val porTrat = ses.mapNotNull { o ->
+                val id = o.str("id") ?: return@mapNotNull null
+                val t = o.str("tratamiento_id") ?: return@mapNotNull null
+                t to SesionParaCuenta(id, o.dbl("numero")?.toInt(), o.str("estado"))
+            }.groupBy({ it.first }, { it.second })
+            porTrat to citas.mapNotNull { it.str("sesion_id") }.toSet()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -1153,6 +1184,9 @@ data class TratamientoRef(
     /** Precios del tratamiento: el costo de la cita de sesión que se agenda ([costoCitaDeSesion]). */
     val precioPorSesion: Double? = null,
     val precioAcordado: Double? = null,
+    /** El servicio y su precio de catálogo: la lista de una ampliación de paquete ([precioListaAmpliacion]). */
+    val procedimientoId: String? = null,
+    val precioServicio: Double? = null,
 ) {
     /**
      * Cómo se nombra en una lista para elegir. Con dos tratamientos del mismo

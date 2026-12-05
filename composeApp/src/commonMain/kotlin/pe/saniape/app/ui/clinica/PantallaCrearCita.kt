@@ -318,7 +318,10 @@ fun PantallaCrearCita(
     // «＋ Crear tratamiento» a la vista (dos lecturas chicas de ESE paciente).
     var ampliables by remember { mutableStateOf<List<pe.saniape.app.data.staff.TratAmpliable>>(emptyList()) }
     var ampliablesDe by remember { mutableStateOf<String?>(null) }
-    val pedirAmpliables = avisoTratamiento == pe.saniape.app.data.staff.AvisoSinTratamiento.OFRECER_CREAR
+    // También en una Sesión de quien gestiona sesiones: los terminados salen en la lista
+    // del tratamiento, «Terminados · se amplían» (gemelo de CitaForm web, 04/12/2026).
+    val pedirAmpliables = avisoTratamiento == pe.saniape.app.data.staff.AvisoSinTratamiento.OFRECER_CREAR ||
+        (tipo == "Sesión" && ctx.puede("sesiones") && tratamientos.isNotEmpty() && tratamientosDe == paciente?.id)
     LaunchedEffect(paciente?.id, pedirAmpliables) {
         val pid = paciente?.id
         if (pid == null || !pedirAmpliables) { ampliables = emptyList(); ampliablesDe = null; return@LaunchedEffect }
@@ -339,7 +342,38 @@ fun PantallaCrearCita(
     // aquí con él (la cita lleva ese precio en vez de S/ 0). Gemelo de CitaForm (web).
     var montoRepetir by remember(paciente?.id) { mutableStateOf("") }
     var repetido by remember(paciente?.id) { mutableStateOf<Pair<String, Double>?>(null) }
-    val tratAmpliar = ampliables.firstOrNull { it.id == ampliarId } ?: ampliables.firstOrNull()
+    // ¿Qué sesión será esta cita? (04/12/2026, gemelo de CitaForm web: «deberíamos saberlo
+    // al momento de seleccionar el tratamiento»). Las sesiones de sus tratamientos vigentes
+    // y cuáles ya tienen cita, con la MISMA cuenta del guardado (SesionDeLaCita.kt).
+    val idsTratsSesion = if (tipo == "Sesión" && paciente != null && tratamientosDe == paciente?.id)
+        tratamientos.filter { it.estado == "Activo" }.map { it.id } else emptyList()
+    val totalesTrats = tratamientos.map { it.totalSesiones }
+    var sesionesTrats by remember {
+        mutableStateOf<Pair<Map<String, List<pe.saniape.app.data.staff.SesionParaCuenta>>, Set<String>>?>(null)
+    }
+    LaunchedEffect(idsTratsSesion, totalesTrats) {
+        sesionesTrats = null
+        if (idsTratsSesion.isEmpty()) return@LaunchedEffect
+        // Sin datos no se adivina: no se muestra nada (el guardado decide, como siempre).
+        sesionesTrats = AgendaRepo.sesionesParaCuenta(idsTratsSesion)
+    }
+    val sesionCita = tratamiento?.takeIf { tipo == "Sesión" && it.estado == "Activo" }?.let { t ->
+        sesionesTrats?.let { (porTrat, conCita) ->
+            pe.saniape.app.data.staff.sesionDeLaCita(t.totalSesiones, t.modalidad, porTrat[t.id].orEmpty(), conCita)
+        }
+    }
+    // «Terminados · se amplían» elegido en la lista (todavía no es de la cita). Los que ya
+    // están en la lista normal (pago único realizado) no se repiten.
+    var terminadoElegido by remember(paciente?.id) { mutableStateOf<String?>(null) }
+    val terminadosEnLista = if (tipo == "Sesión" && ctx.puede("sesiones") && ampliablesDe == paciente?.id)
+        ampliables.filter { a -> tratamientos.none { it.id == a.id } } else emptyList()
+    val terminadoDeLaCita = terminadoElegido?.let { id -> terminadosEnLista.firstOrNull { it.id == id } }
+    // Lo que se amplía desde la lista: el paquete ya completo (antes la sesión iba gratis
+    // fuera del paquete, sin aviso) o el terminado elegido.
+    val objetivoLista = tratamiento?.takeIf { sesionCita?.excede == true }
+        ?.let { pe.saniape.app.data.staff.ampliableDeTratamiento(it) } ?: terminadoDeLaCita
+    LaunchedEffect(objetivoLista?.id) { if (objetivoLista != null) { ampliarSesiones = "1"; ampliarMonto = "" } }
+    val tratAmpliar = objetivoLista ?: ampliables.firstOrNull { it.id == ampliarId } ?: ampliables.firstOrNull()
     // La lista solo vale si la cita cobra en la moneda del catálogo (la de la clínica).
     val listaAmpliar = tratAmpliar?.let {
         pe.saniape.app.data.staff.precioListaAmpliacion(
@@ -717,18 +751,25 @@ fun PantallaCrearCita(
                     // En la cola (sin señal): la cita no se ata a un tratamiento aún terminado.
                     r.encolada -> mensaje = "El tratamiento se ampliará al recuperar la señal; agenda la sesión después."
                     else -> {
+                        val total = (t.totalSesiones ?: 0) + ok.sesiones
                         val lista = runCatching { AgendaRepo.tratamientosAgendables(pac.id) }.getOrNull()
-                            ?.takeIf { l -> l.any { it.id == t.id } }
-                            // Aún no se ve (réplica, caché): se agrega el ampliado tal cual.
+                            ?.takeIf { l -> l.any { it.id == t.id && (it.totalSesiones ?: 0) >= total } }
+                            // Aún no se ve (réplica, caché): el ampliado tal cual. El paquete
+                            // completo ya estaba en la lista: se le suman las sesiones.
+                            ?: tratamientos.firstOrNull { it.id == t.id }?.let { previo ->
+                                tratamientos.map { if (it.id == t.id) previo.copy(totalSesiones = total, estado = "Activo") else it }
+                            }
                             ?: (tratamientos + TratamientoRef(
                                 id = t.id, procedimiento = t.servicio ?: "Tratamiento", modalidad = t.modalidad.orEmpty(),
                                 terapeutaId = t.terapeutaId, especialidadId = t.especialidadId, diagnostico = t.diagnostico,
-                                fechaInicio = t.fechaInicio, totalSesiones = (t.totalSesiones ?: 0) + ok.sesiones,
-                                estado = "Activo",
-                            )).distinctBy { it.id }
+                                fechaInicio = t.fechaInicio, totalSesiones = total,
+                                estado = "Activo", precioPorSesion = t.precioPorSesion,
+                                procedimientoId = t.procedimientoId, precioServicio = t.precioServicio,
+                            ))
                         tratamientos = lista
                         tratamientosDe = pac.id
                         tratamiento = lista.firstOrNull { it.id == t.id }
+                        terminadoElegido = null
                         pe.saniape.app.ui.Toaster.exito(
                             "Tratamiento ampliado: +${ok.sesiones} ${if (ok.sesiones == 1) "sesión" else "sesiones"}" +
                                 (if (ok.monto > 0) " por ${pe.saniape.app.ui.clinica.agenda.modales.textoSoles(ok.monto, moneda)}" else " sin costo extra") +
@@ -816,6 +857,12 @@ fun PantallaCrearCita(
         solapeForzable = false
         val p = paciente ?: return fallar("Elige un ${ctx.terminologiaPaciente.paciente}")
         if (ov != null && tipo != "Sesión") return fallar("La cita ya no es una sesión: revisa el tipo de cita.")
+        // Paquete completo o terminado elegido en la lista: primero se amplía; si no, la
+        // sesión iría gratis fuera del paquete. Gemelo de CitaForm web (04/12/2026).
+        if (ov == null && tipo == "Sesión") {
+            if (terminadoDeLaCita != null) return fallar("Amplía el tratamiento para agendar esta sesión.")
+            sesionCita?.takeIf { it.excede }?.let { return fallar("El paquete ya usó sus ${it.total} sesiones: amplíalo para agendar esta.") }
+        }
         if (ov == null) {
             if (tipo == "Sesión" && tratamiento == null && tratamientos.isNotEmpty()) return fallar("Elige el tratamiento")
             if (creandoTratamiento) return fallar("Espera: se está creando el tratamiento.")
@@ -1511,9 +1558,37 @@ fun PantallaCrearCita(
                         etiqueta = { it.etiqueta() },
                         // El profesional lo pone la sugerencia (tratamiento → diagnóstico),
                         // salvo que quien agenda ya haya elegido uno a mano.
-                        onElegir = { tr -> tratamiento = tr },
+                        onElegir = { tr -> tratamiento = tr; terminadoElegido = null },
                         placeholder = "Elegir tratamiento",
+                        textoElegido = terminadoDeLaCita?.let { pe.saniape.app.data.staff.textoTratamientoAmpliable(it.servicio, it.ultimaSesion) },
+                        extrasTitulo = "Terminados · se amplían",
+                        extras = terminadosEnLista.map { a ->
+                            pe.saniape.app.data.staff.textoTratamientoAmpliable(a.servicio, a.ultimaSesion) to {
+                                terminadoElegido = a.id; tratamiento = null
+                            }
+                        },
                     )
+                    // «Será la sesión 3 de 4 · 2 hechas · 1 agendada» al elegirlo.
+                    sesionCita?.takeIf { !it.excede }?.let { s ->
+                        Text(
+                            pe.saniape.app.data.staff.textoSesionDeLaCita(s) +
+                                (if (tratamiento?.modalidad == "Paquete" && s.total != null) " · incluida en el paquete" else ""),
+                            color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    // Paquete completo o terminado: se amplía aquí mismo y la cita queda como su siguiente sesión.
+                    if (objetivoLista != null) {
+                        Spacer(Modifier.height(8.dp))
+                        AmpliarDesdeLista(
+                            aviso = sesionCita?.takeIf { it.excede }?.let { "⚠ " + pe.saniape.app.data.staff.textoPaqueteCompleto(it) }
+                                ?: "⚠ Este tratamiento ya terminó: amplíalo y esta cita queda como su siguiente sesión.",
+                            puedeAmpliar = ctx.puede("sesiones"),
+                            sesiones = ampliarSesiones, onSesiones = { ampliarSesiones = it.filter(Char::isDigit).take(3) },
+                            monto = ampliarMonto, onMonto = { ampliarMonto = it },
+                            lista = listaAmpliar, moneda = moneda, ampliando = ampliando,
+                            onAmpliar = { ampliarAnterior() },
+                        )
+                    }
                     // 🔁 Pago único ya realizado (24/11/2026): la cita nace SIN COSTO. Si el servicio
                     // se repite y se vuelve a cobrar, se amplía el tratamiento con su precio.
                     tratamiento?.takeIf { pe.saniape.app.data.staff.esPagoUnicoRealizado(it.estado, it.modalidad) }?.let { t ->
@@ -1793,6 +1868,58 @@ private fun AvisoSinTratamientoCita(
  * anterior» (servicio + última sesión, select si hay varios, sesiones y monto) y
  * «＋ Crear tratamiento» al lado. Gemelo del bloque de CitaForm web.
  */
+/**
+ * El paquete ya completo (o el terminado elegido en la lista) se amplía aquí mismo:
+ * dos líneas, sesiones + monto + «＋ Ampliar». Gemelo compacto de CitaForm web (04/12/2026).
+ */
+@Composable
+private fun AmpliarDesdeLista(
+    aviso: String, puedeAmpliar: Boolean,
+    sesiones: String, onSesiones: (String) -> Unit,
+    monto: String, onMonto: (String) -> Unit,
+    lista: Double?, moneda: String, ampliando: Boolean,
+    onAmpliar: () -> Unit,
+) {
+    val c = Sania.colors
+    val forma = RoundedCornerShape(Sania.shape.sm.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(forma).background(c.pendBg).border(1.dp, c.pend.copy(alpha = 0.4f), forma)
+            .padding(10.dp),
+    ) {
+        Text(aviso, color = c.texto, fontSize = 12.sp)
+        if (!puedeAmpliar) {
+            Text("Pide a quien gestiona las sesiones que lo amplíe.", color = c.textoSuave, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp))
+            return@Column
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = sesiones, onValueChange = onSesiones, singleLine = true, enabled = !ampliando,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                label = { Text("Sesiones", fontSize = 11.sp) },
+                modifier = Modifier.width(92.dp),
+            )
+            OutlinedTextField(
+                value = monto, onValueChange = onMonto, singleLine = true, enabled = !ampliando,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                label = { Text("Monto (${simboloMoneda(moneda)})", fontSize = 11.sp) },
+                // Precio negociable: vacío = la lista de la ampliación; 0 escrito = cortesía.
+                placeholder = {
+                    Text(lista?.let { pe.saniape.app.ui.clinica.agenda.modales.textoSoles(it, moneda) } ?: "0.00", color = c.textoSuave)
+                },
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(Sania.shape.md.dp))
+                    .background(if (ampliando) c.navy.copy(alpha = 0.5f) else c.navy)
+                    .clickable(enabled = !ampliando, onClick = onAmpliar).padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (ampliando) "…" else "＋ Ampliar", color = c.sobreNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
 @Composable
 private fun AvisoAmpliarAnterior(
     termino: String,
@@ -1925,11 +2052,16 @@ private fun <T> SelectorLista(
     items: List<T>, elegido: T?, etiqueta: (T) -> String, onElegir: (T) -> Unit, placeholder: String,
     /** Por qué no conviene (sin disponibilidad): se ve en gris con el motivo, y se puede elegir igual. */
     motivo: (T) -> String? = { null },
+    /** Lo que muestra el botón si lo elegido no es de [items] (un terminado de [extras]). */
+    textoElegido: String? = null,
+    /** Opciones aparte al final, bajo [extrasTitulo] (p. ej. «Terminados · se amplían»). */
+    extrasTitulo: String? = null,
+    extras: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val c = Sania.colors
     var abierto by remember { mutableStateOf(false) }
     Column {
-        SelectorBoton(elegido?.let(etiqueta) ?: placeholder) { abierto = !abierto }
+        SelectorBoton(textoElegido ?: elegido?.let(etiqueta) ?: placeholder) { abierto = !abierto }
         if (abierto) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp)
                 .clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
@@ -1940,6 +2072,16 @@ private fun <T> SelectorLista(
                         .padding(horizontal = 14.dp, vertical = if (m != null) 8.dp else 12.dp)) {
                         Text(etiqueta(item), color = if (m != null) c.textoSuave else c.texto, fontSize = Sania.txt.cuerpo)
                         if (m != null) Text(m, color = c.textoSuave, fontSize = 11.sp)
+                    }
+                }
+                if (extras.isNotEmpty()) {
+                    extrasTitulo?.let {
+                        Text(it, color = c.textoSuave, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.fillMaxWidth().border(0.5.dp, c.borde).padding(horizontal = 14.dp, vertical = 6.dp))
+                    }
+                    extras.forEach { (texto, accion) ->
+                        Text(texto, color = c.texto, fontSize = Sania.txt.cuerpo,
+                            modifier = Modifier.fillMaxWidth().clickable { accion(); abierto = false }.padding(horizontal = 14.dp, vertical = 12.dp))
                     }
                 }
             }
