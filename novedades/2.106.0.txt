@@ -1,0 +1,4 @@
+Caja del mes para quien atiende la recepción.
+---
+• 💵 Si tu clínica lo activa en Ajustes, quien maneja la caja ve solo el mes en curso: sin años ni meses anteriores, también en el cierre del día.
+• 👑 El administrador y quien tiene reportes siguen viendo todo.
