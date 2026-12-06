@@ -75,6 +75,8 @@ internal fun TabCierre(
      * movimientos; el servidor con alcance 'mi-caja' ya no lo manda).
      */
     sinDetalle: Boolean = false,
+    /** 💸 Caja solo del mes en curso: no se eligen días de meses anteriores. */
+    limitadaAlMes: Boolean = false,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -125,7 +127,13 @@ internal fun TabCierre(
 
     // Lo mismo al elegir en el selector que con «Hoy».
     fun elegirFecha(f: String) {
-        if (f > hoy) Toaster.error("No se puede cerrar un día que todavía no llega") else fecha = f
+        val primerDia = if (limitadaAlMes)
+            pe.saniape.app.data.staff.CajaMesEnCurso.primerDiaVisible(kotlinx.datetime.LocalDate.parse(hoy)).toString() else null
+        when {
+            f > hoy -> Toaster.error("No se puede cerrar un día que todavía no llega")
+            primerDia != null && f < primerDia -> Toaster.error("Solo puedes ver la caja del mes en curso")
+            else -> fecha = f
+        }
     }
     if (eligiendo) DialogoFecha(
         inicial = fecha,

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import pe.saniape.app.data.staff.CajaMesEnCurso
 import pe.saniape.app.data.staff.ContextoStaff
 import pe.saniape.app.data.staff.Finanzas
 import pe.saniape.app.data.staff.FinanzasRepo
@@ -114,12 +115,15 @@ internal fun TabCaja(ctx: ContextoStaff, categorias: CategoriasFin) {
     // El mismo tramo del periodo anterior, para «↑ 8% vs. el mes pasado» (null = sin comparar).
     var anterior by remember { mutableStateOf<List<MovimientoKardex>?>(null) }
 
+    // 💸 Caja solo del mes en curso (lo decide la web para esta persona).
+    val limitada = ctx.cajaLimitadaAlMes
     val sede by SedeActiva.estado.collectAsState()
     // Al volver la app al frente también se recarga (y se recalcula "hoy").
     LaunchedEffect(periodo, rangoManual, sede.filtro, recarga, pe.saniape.app.ui.Reanudacion.contador) {
         fallo = null
         hoy = LocalDate.parse(hoyClinicaIso())
-        val r = Finanzas.rango(periodo, hoy, rangoManual)
+        val r0 = Finanzas.rango(periodo, hoy, rangoManual)
+        val r = if (limitada) CajaMesEnCurso.acotarRango(r0, CajaMesEnCurso.primerDiaVisible(hoy)) else r0
         runCatching { FinanzasRepo.kardex(r) }
             .onSuccess { (lista, alcanzado) -> movs = lista; tope = alcanzado }
             .onFailure {
@@ -133,12 +137,15 @@ internal fun TabCaja(ctx: ContextoStaff, categorias: CategoriasFin) {
     // El periodo anterior (una lectura más, en paralelo a lo de arriba). Si falla, no se compara.
     LaunchedEffect(periodo, rangoManual, sede.filtro, recarga) {
         anterior = null
+        if (limitada) return@LaunchedEffect   // sin comparar con meses que no ve
         val pa = pe.saniape.app.data.staff.periodoAnterior(periodo, LocalDate.parse(hoyClinicaIso()), rangoManual) ?: return@LaunchedEffect
         anterior = runCatching { FinanzasRepo.kardex(pe.saniape.app.data.staff.RangoFechas(pa.desde, pa.hasta)).first }
             .onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }.getOrNull()
     }
 
-    fun aplicarRango(d: String?, h: String?) {
+    fun aplicarRango(d0: String?, h: String?) {
+        // Acotada: un «desde» de un mes anterior sube al primer día visible.
+        val d = if (limitada && d0 != null) CajaMesEnCurso.acotarDesde(d0, CajaMesEnCurso.primerDiaVisible(hoy)) else d0
         desdeBorrador = d; hastaBorrador = h
         rangoManual = if (d != null && h != null) Finanzas.rango(periodo, hoy, d to h).let { it.desde!! to it.hasta!! } else null
     }
@@ -175,7 +182,7 @@ internal fun TabCaja(ctx: ContextoStaff, categorias: CategoriasFin) {
             val resumen = Finanzas.resumen(vigentes)
             val listaVista = pe.saniape.app.data.staff.buscarMovimientos(Finanzas.filtrar(vigentes, verTipo, verMetodo, verCategoria), busca)
             // Comparación (no con varias monedas: no se comparan soles con bolivianos).
-            val pa = pe.saniape.app.data.staff.periodoAnterior(periodo, hoy, rangoManual)
+            val pa = if (limitada) null else pe.saniape.app.data.staff.periodoAnterior(periodo, hoy, rangoManual)
             val resAnt = anterior?.takeIf { !multimoneda }?.let { Finanzas.resumen(it) }
             fun variacion(actual: Double, ant: Double?, campo: String): Pair<String, Boolean>? {
                 if (pa == null || ant == null) return null
@@ -193,7 +200,7 @@ internal fun TabCaja(ctx: ContextoStaff, categorias: CategoriasFin) {
                 // Periodo + rango manual
                 item {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PeriodoFinanzas.entries.forEach { p ->
+                        CajaMesEnCurso.periodos(limitada).forEach { p ->
                             ChipFin(p.etiqueta, activo = rangoManual == null && periodo == p) {
                                 periodo = p; desdeBorrador = null; hastaBorrador = null; rangoManual = null
                             }

@@ -278,6 +278,7 @@ object StaffContextoRepo {
             tienePortal = o.bool("tienePortal"),
             asistenciaActiva = o.bool("asistenciaActiva"),
             inventarioActivo = o.bool("inventarioActivo"),
+            cajaLimitadaAlMes = o.bool("cajaLimitadaAlMes"),
             // Multisede: parseo tolerante. Sin los campos (backend viejo, o
             // clínica de un solo local) todo queda en su default y no cambia nada.
             multiSede = o.bool("multiSede"),

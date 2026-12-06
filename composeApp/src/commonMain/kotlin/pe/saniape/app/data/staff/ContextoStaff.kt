@@ -223,6 +223,14 @@ data class ContextoStaff(
     val asistenciaActiva: Boolean = false,
     val inventarioActivo: Boolean = false,
     /**
+     * 💸 La caja de ESTA persona se acota al mes en curso (INHALA, 06/12/2026):
+     * Finanzas sin «Año»/«Total» ni rangos viejos, el cierre sin días de meses
+     * anteriores, sin la comparación con el mes pasado. Lo decide la web
+     * (opción de la clínica + no es Admin ni ve Reportes); la app solo pone la
+     * fecha ([CajaMesEnCurso]). Backend viejo → false → como siempre.
+     */
+    val cajaLimitadaAlMes: Boolean = false,
+    /**
      * Multisede (lo resuelve la web en /api/staff/contexto con la MISMA regla que
      * SedeProvider: plan + interruptor + 2 sedes activas). Un backend viejo no
      * manda los campos → false / vacío / null y la app se ve igual que siempre.
