@@ -116,4 +116,80 @@ class AtencionPuntualTest {
         assertEquals("No se pudo completar (HTTP 500).", m2)
         assertNull(cod2)
     }
+
+    // ── 07/12/2026: caras, piezas de un plan y servicios sin costo (gemelo de la web) ──
+
+    private fun proc(nombre: String, precio: Double = 90.0, tramos: Map<String, Double>? = null) =
+        ProcedimientoRef(id = nombre, nombre = nombre, precio = precio, precioPaquete = null, especialidadId = null,
+            usaSesiones = false, tarifarios = emptyList(), precioPorCaras = tramos)
+
+    @Test
+    fun lasCarasVanEnOrdenYNuncaEnLaBoca() {
+        val o = AtencionPuntualRepo.cuerpoRegistrar("c1", listOf(
+            ItemPuntual("15", "p1", 90.0, caras = listOf("D", "O", "M")),
+            ItemPuntual(BOCA, "p2", 80.0, caras = listOf("O")),
+            ItemPuntual("16", "p1", 90.0),
+        ), null, "", true, "k")
+        val items = o["items"] as JsonArray
+        assertEquals(listOf("O", "M", "D"), (items[0].jsonObject["caras"] as JsonArray).map { it.jsonPrimitive.content })
+        assertFalse(items[1].jsonObject.containsKey("caras"))
+        assertFalse(items[2].jsonObject.containsKey("caras"))
+    }
+
+    @Test
+    fun laPiezaDelPlanMandaSuFilaYElSinCostoSoloEnCero() {
+        val o = AtencionPuntualRepo.cuerpoRegistrar("c1", listOf(
+            ItemPuntual("24", "p1", 0.0, filaId = "f1"),
+            ItemPuntual("36", "p3", 0.0, sinCosto = true),
+            ItemPuntual("37", "p3", 50.0, sinCosto = true),
+        ), null, "", true, "k")
+        val items = o["items"] as JsonArray
+        assertEquals("f1", items[0].jsonObject["filaId"]!!.jsonPrimitive.content)
+        assertFalse(items[0].jsonObject.containsKey("sinCosto"))
+        assertEquals("true", items[1].jsonObject["sinCosto"]!!.jsonPrimitive.content)
+        assertFalse(items[2].jsonObject.containsKey("sinCosto"))
+    }
+
+    @Test
+    fun queServiciosVanPorCaras() {
+        listOf("Resina / restauración", "Resina simple", "Obturación con amalgama", "Curación", "Incrustación", "Sellante de fosas", "Ionómero de vidrio")
+            .forEach { assertEquals(true, servicioPorCaras(proc(it)), it) }
+        listOf("Corona de porcelana", "Carillas Resina", "Endodoncia molar", "Extracción simple", "Profilaxis", "Curación de herida")
+            .forEach { assertEquals(false, servicioPorCaras(proc(it)), it) }
+        assertEquals(true, servicioPorCaras(proc("Reconstrucción", tramos = mapOf("1" to 80.0, "2" to 110.0))))
+        assertEquals(false, servicioPorCaras(proc("Reconstrucción")))
+    }
+
+    @Test
+    fun sinPrecioDeLista() {
+        assertEquals(true, servicioSinPrecio(proc("Control post", precio = 0.0)))
+        assertEquals(false, servicioSinPrecio(proc("Resina")))
+        assertEquals(false, servicioSinPrecio(proc("Resina", precio = 0.0, tramos = mapOf("1" to 80.0))))
+    }
+
+    @Test
+    fun piezasDeUnPlanAbierto() {
+        fun h(id: String, diente: String, trat: String?, estado: String = "Pendiente") =
+            DienteHallazgo(id = id, pacienteId = "pa", diente = diente, hallazgoId = "hx", estado = estado, tratamientoId = trat)
+        fun plan(id: String, estado: String = "Activo", modalidad: String = "Unidades") =
+            PlanAbierto(id, estado, modalidad, precioUnitario = 100.0, precioAcordado = 200.0, cantidadUnidades = 2.0,
+                precioPorSesion = null, procedimientoId = "resina", nombre = "Resina")
+        val r = piezasDePlan(
+            listOf(h("a", "24", "t1"), h("b", "14", "t1"), h("c", "36", "t1", "Realizado"), h("d", "46", null),
+                h("e", "11", "t2"), h("f", "12", "t3"), h("g", "13", "sin-leer")),
+            listOf(plan("t1"), plan("t2", estado = "Cancelado"), plan("t3", modalidad = "Consulta")),
+        )
+        assertEquals(listOf("14" to "b", "24" to "a"), r.map { it.diente to it.filaId })
+        assertEquals(100.0, r[0].precio)
+    }
+
+    @Test
+    fun precioSugeridoDeUnaPiezaDelPlan() {
+        fun plan(mod: String?, unit: Double? = null, acordado: Double? = null, n: Double? = null, suelta: Double? = null) =
+            PlanAbierto("t", "Activo", mod, unit, acordado, n, suelta, "p", "X")
+        assertEquals(120.0, precioPiezaPlan(plan("Sesión suelta", suelta = 120.0)))
+        assertEquals(100.0, precioPiezaPlan(plan("Unidades", unit = 100.0)))
+        assertEquals(150.0, precioPiezaPlan(plan("Unidades", acordado = 300.0, n = 2.0)))
+        assertEquals(0.0, precioPiezaPlan(plan("Paquete")))
+    }
 }

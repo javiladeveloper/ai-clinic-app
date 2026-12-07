@@ -1,0 +1,6 @@
+Odontología: atender con más detalle.
+---
+• 🦷 Al atender una resina u obturación, marca las caras de la pieza (O M D V L). Si el servicio tiene precio por caras, el precio se ajusta solo.
+• 📋 Las piezas pendientes de un plan aparecen en «Quedó pendiente»: al hacerlas hoy se registran como la siguiente sesión de ese plan, sin crear otro tratamiento ni cobrar dos veces.
+• 🆓 Los servicios sin precio de lista (garantía, control) se registran en S/ 0.
+• 🖨 Receta: nueva hoja «A4: original + copia».

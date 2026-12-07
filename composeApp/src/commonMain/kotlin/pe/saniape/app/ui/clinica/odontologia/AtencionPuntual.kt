@@ -48,6 +48,13 @@ import pe.saniape.app.data.staff.ItemPuntual
 import pe.saniape.app.data.staff.MapaDental
 import pe.saniape.app.data.staff.OdontogramaRepo
 import pe.saniape.app.data.staff.PendienteDeAntes
+import pe.saniape.app.data.staff.PiezaDePlan
+import pe.saniape.app.data.staff.SUPERFICIES
+import pe.saniape.app.data.staff.nombreCara
+import pe.saniape.app.data.staff.piezasDePlan
+import pe.saniape.app.data.staff.precioSegunCaras
+import pe.saniape.app.data.staff.servicioPorCaras
+import pe.saniape.app.data.staff.servicioSinPrecio
 import pe.saniape.app.data.staff.ProcedimientoRef
 import pe.saniape.app.data.staff.pendientesDeAntes
 import pe.saniape.app.data.staff.textoPendientes
@@ -94,12 +101,16 @@ fun SelectorModoAtencion(puntual: Boolean, onCambiar: (Boolean) -> Unit) {
     Spacer(Modifier.height(12.dp))
 }
 
-private class FilaPuntual(diente: String, procedimientoId: String, precio: String) {
+private class FilaPuntual(diente: String, procedimientoId: String, precio: String, val plan: PiezaDePlan? = null) {
     val diente = diente
     var procedimientoId by mutableStateOf(procedimientoId)
     var precio by mutableStateOf(precio)
     /** «📅 Otra cita»: queda pendiente en el odontograma, sin cobro hoy. */
     var pendiente by mutableStateOf(false)
+    /** O M D V L de una restauración (07/12/2026). */
+    var caras by mutableStateOf<List<String>>(emptyList())
+    /** Pieza de un plan: se registra como su siguiente sesión (no crea otro tratamiento). */
+    val filaId: String? get() = plan?.filaId
 }
 
 private fun etiquetaPieza(d: String) = if (d == BOCA) "Boca" else d
@@ -147,6 +158,7 @@ fun DialogoAtencionPuntual(
     var servicios by remember { mutableStateOf<List<ProcedimientoRef>>(emptyList()) }
     var colores by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var deAntes by remember { mutableStateOf<List<PendienteDeAntes>>(emptyList()) }
+    var dePlan by remember { mutableStateOf<List<PiezaDePlan>>(emptyList()) }
     LaunchedEffect(pacienteId) {
         servicios = OdontogramaRepo.procedimientos()
             .filter { esServicioDental(it.especialidadId, mapaDental) }
@@ -160,8 +172,20 @@ fun DialogoAtencionPuntual(
         }
         // Lo que quedó pendiente de antes, a un toque.
         deAntes = pendientesDeAntes(hallazgos, catalogo, servicios)
+        // Las piezas pendientes de un PLAN (presupuesto de antes): se continúan, no se duplican.
+        val idsPlan = hallazgos.filter { it.estado == "Pendiente" }.mapNotNull { it.tratamientoId }.distinct()
+        dePlan = piezasDePlan(hallazgos, AtencionPuntualRepo.planes(idsPlan))
     }
-    fun precioDe(id: String): String = servicios.find { it.id == id }?.precio?.takeIf { it > 0 }?.let { montoCorto(it) } ?: ""
+    /** Con caras marcadas y precio por caras: el tramo que corresponde. */
+    fun precioDe(id: String, caras: Int = 0): String {
+        val s = servicios.find { it.id == id } ?: return ""
+        val tramo = if (caras > 0) precioSegunCaras(s.precioPorCaras, caras) else null
+        return (tramo?.takeIf { it > 0 } ?: s.precio.takeIf { it > 0 })?.let { montoCorto(it) } ?: ""
+    }
+    fun porCaras(id: String) = servicios.find { it.id == id }?.let { servicioPorCaras(it) } == true
+    /** Sin precio de lista (garantía, control sin costo): se registra en S/ 0. */
+    fun sinPrecio(id: String) = servicios.find { it.id == id }?.let { servicioSinPrecio(it) } == true
+    fun precioInicial(id: String) = precioDe(id).ifEmpty { if (sinPrecio(id)) "0" else "" }
 
     val filas = remember { mutableStateListOf<FilaPuntual>() }
     var temporales by remember { mutableStateOf(false) }
@@ -177,7 +201,33 @@ fun DialogoAtencionPuntual(
         if (i >= 0) { filas.removeAt(i); return }
         // Lo común es hacer lo mismo en varias piezas: se propone el último servicio.
         val ultimo = filas.lastOrNull()?.procedimientoId ?: ""
-        filas.add(FilaPuntual(d, ultimo, if (ultimo.isNotEmpty()) precioDe(ultimo) else ""))
+        filas.add(FilaPuntual(d, ultimo, if (ultimo.isNotEmpty()) precioInicial(ultimo) else ""))
+    }
+
+    fun agregarDePlan(x: PiezaDePlan) {
+        if (resultado != null) return
+        val fila = FilaPuntual(x.diente, x.procedimientoId, montoCorto(x.precio), plan = x)
+        val i = filas.indexOfFirst { it.diente == x.diente }
+        if (i >= 0) filas[i] = fila else filas.add(fila)
+    }
+
+    fun cambiarServicio(f: FilaPuntual, id: String) {
+        // Si el servicio nuevo no va por caras, las caras marcadas ya no aplican.
+        if (!porCaras(id)) f.caras = emptyList()
+        f.procedimientoId = id
+        f.precio = precioDe(id, f.caras.size).ifEmpty { if (sinPrecio(id)) "0" else f.precio }
+    }
+
+    fun alternarCara(f: FilaPuntual, cara: String) {
+        if (resultado != null) return
+        val pedidas = if (cara in f.caras) f.caras - cara else f.caras + cara
+        f.caras = SUPERFICIES.filter { it in pedidas }
+        // El precio sigue a las caras solo si el servicio tiene precio por caras;
+        // en una pieza de un plan el precio ya está acordado: las caras no lo mueven.
+        if (f.caras.isNotEmpty() && f.filaId == null) {
+            val s = servicios.find { it.id == f.procedimientoId }
+            precioSegunCaras(s?.precioPorCaras, f.caras.size)?.takeIf { it > 0 }?.let { f.precio = montoCorto(it) }
+        }
     }
 
     fun agregarDeAntes(x: PendienteDeAntes) {
@@ -185,9 +235,9 @@ fun DialogoAtencionPuntual(
         val f = filas.firstOrNull { it.diente == x.diente }
         if (f != null) {
             f.procedimientoId = x.procedimientoId
-            precioDe(x.procedimientoId).takeIf { it.isNotEmpty() }?.let { f.precio = it }
+            precioInicial(x.procedimientoId).takeIf { it.isNotEmpty() }?.let { f.precio = it }
             f.pendiente = false
-        } else filas.add(FilaPuntual(x.diente, x.procedimientoId, precioDe(x.procedimientoId)))
+        } else filas.add(FilaPuntual(x.diente, x.procedimientoId, precioInicial(x.procedimientoId)))
     }
 
     fun precioNum(f: FilaPuntual) = f.precio.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -195,7 +245,11 @@ fun DialogoAtencionPuntual(
     // Lo «para otra cita» no se cobra hoy.
     val totalServicios = filas.sumOf { if (it.pendiente) 0.0 else precioNum(it) }
     val total = totalServicios + (if (consulta != null && cobrarConsulta) consulta else 0.0)
-    val listo = filas.isNotEmpty() && filas.all { it.procedimientoId.isNotEmpty() && (it.pendiente || precioNum(it) > 0) }
+    // S/ 0 vale en la pieza de un plan (ya pagado) y en un servicio sin precio de lista.
+    val listo = filas.isNotEmpty() && filas.all {
+        it.procedimientoId.isNotEmpty() && (it.pendiente || it.filaId != null || precioNum(it) > 0 ||
+            (sinPrecio(it.procedimientoId) && it.precio.isNotBlank() && precioNum(it) == 0.0))
+    }
     // Sin piezas: vino, se lo revisó y no se le hizo nada → se termina como consulta.
     val soloConsulta = filas.isEmpty()
 
@@ -205,7 +259,14 @@ fun DialogoAtencionPuntual(
         val clave = idemRegistro.value ?: nuevoUuid().also { idemRegistro.value = it }
         scope.launch {
             val r = AtencionPuntualRepo.registrar(
-                citaId, filas.map { ItemPuntual(it.diente, it.procedimientoId, precioNum(it), it.pendiente) },
+                citaId, filas.map {
+                    ItemPuntual(
+                        it.diente, it.procedimientoId, precioNum(it), it.pendiente && it.filaId == null,
+                        caras = if (porCaras(it.procedimientoId)) it.caras else emptyList(),
+                        filaId = it.filaId,
+                        sinCosto = it.filaId == null && !it.pendiente && precioNum(it) == 0.0 && sinPrecio(it.procedimientoId),
+                    )
+                },
                 terapeutaId, nota, cobrarConsulta, clave,
             )
             guardando = false
@@ -237,14 +298,28 @@ fun DialogoAtencionPuntual(
             Text("Motivo: $it", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
         }
 
-        // Lo que quedó pendiente de antes: un toque = se hace hoy.
-        if (deAntes.isNotEmpty()) {
+        // Lo que quedó pendiente de antes: un toque = se hace hoy. Las piezas de un
+        // plan van primero: se registran como su siguiente sesión.
+        if (deAntes.isNotEmpty() || dePlan.isNotEmpty()) {
             EtqForm("Quedó pendiente")
             androidx.compose.foundation.layout.FlowRow(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                dePlan.forEach { x ->
+                    val ya = filas.any { it.filaId == x.filaId }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(if (ya) c.fondo else c.superficie)
+                            .border(1.5.dp, if (ya) c.navy else c.pend, RoundedCornerShape(8.dp))
+                            .clickable(enabled = !ya) { agregarDePlan(x) }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                    ) {
+                        Text((if (ya) "✓ " else "＋ ") + "${etiquetaPieza(x.diente)} · ${x.nombre} (plan)",
+                            color = if (ya) c.navy else c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 deAntes.forEach { x ->
                     val ya = filas.any { it.diente == x.diente && it.procedimientoId == x.procedimientoId && !it.pendiente }
                     Box(
@@ -313,7 +388,14 @@ fun DialogoAtencionPuntual(
             // 2 · Qué se hizo
             Spacer(Modifier.height(14.dp))
             EtqForm("2 · ¿Qué se hizo?")
-            filas.forEach { f -> FilaServicio(f, servicios, onServicio = { id -> f.procedimientoId = id; precioDe(id).takeIf { it.isNotEmpty() }?.let { f.precio = it } }, onQuitar = { alternar(f.diente) }) }
+            filas.forEach { f ->
+                FilaServicio(
+                    f, servicios, porCaras = f.diente != BOCA && porCaras(f.procedimientoId),
+                    onServicio = { id -> cambiarServicio(f, id) },
+                    onCara = { cara -> alternarCara(f, cara) },
+                    onQuitar = { alternar(f.diente) },
+                )
+            }
             if (servicios.isEmpty()) {
                 Text("No hay servicios dentales activos. Créalos en Servicios.", color = c.pend, fontSize = 12.sp)
             }
@@ -353,7 +435,10 @@ fun DialogoAtencionPuntual(
 }
 
 @Composable
-private fun FilaServicio(f: FilaPuntual, servicios: List<ProcedimientoRef>, onServicio: (String) -> Unit, onQuitar: () -> Unit) {
+private fun FilaServicio(
+    f: FilaPuntual, servicios: List<ProcedimientoRef>, porCaras: Boolean,
+    onServicio: (String) -> Unit, onCara: (String) -> Unit, onQuitar: () -> Unit,
+) {
     val c = Sania.colors
     var abierto by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -362,7 +447,13 @@ private fun FilaServicio(f: FilaPuntual, servicios: List<ProcedimientoRef>, onSe
             Text(etiquetaPieza(f.diente), color = c.sobreNavy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         }
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f)) {
+        if (f.plan != null) {
+            // Pieza de un plan: el servicio ya está decidido; se registra como su siguiente sesión.
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(f.plan.nombre, color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("del plan · cobra hoy (0 si ya pagó)", color = c.textoSuave, fontSize = 11.sp, maxLines = 1)
+            }
+        } else Box(Modifier.weight(1f)) {
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
                     .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).clickable { abierto = true }
@@ -394,9 +485,34 @@ private fun FilaServicio(f: FilaPuntual, servicios: List<ProcedimientoRef>, onSe
             Text("×", color = c.textoSuave, fontSize = 20.sp)
         }
     }
+    // Caras de la restauración (O M D V L): el precio sigue a las caras si el servicio
+    // tiene precio por caras (gemelo de la web, 07/12/2026).
+    if (porCaras) {
+        Row(Modifier.fillMaxWidth().padding(start = 52.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("Caras", color = c.textoSuave, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            SUPERFICIES.forEach { cara ->
+                val sel = cara in f.caras
+                Box(
+                    Modifier.size(width = 40.dp, height = 40.dp).clip(RoundedCornerShape(7.dp))
+                        .background(if (sel) c.navy else c.superficie)
+                        .border(1.5.dp, if (sel) c.navy else c.borde, RoundedCornerShape(7.dp))
+                        .clickable { onCara(cara) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(cara, color = if (sel) c.sobreNavy else c.texto, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            if (f.caras.isNotEmpty()) {
+                Text(f.caras.joinToString(", ") { nombreCara(it) }, color = c.textoSuave, fontSize = 11.sp, maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false))
+            }
+        }
+    }
     // ¿Se hizo hoy o queda para otra cita? Lo de otra cita queda pendiente en el
     // odontograma, sin tratamiento ni cobro, y al terminar se ofrece agendarla.
-    Row(Modifier.fillMaxWidth().padding(start = 52.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Una pieza de un plan ya es del plan: se hace hoy o no se toca.
+    if (f.plan == null) Row(Modifier.fillMaxWidth().padding(start = 52.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(false to "✓ Hoy", true to "📅 Otra cita").forEach { (k, t) ->
             val activo = f.pendiente == k
             val tono = if (k) c.pend else c.ok
