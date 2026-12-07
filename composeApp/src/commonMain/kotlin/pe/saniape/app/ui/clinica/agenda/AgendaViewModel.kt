@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import pe.saniape.app.data.staff.AgendaBanners
 import pe.saniape.app.data.staff.AgendaRepo
 import pe.saniape.app.data.staff.RealtimeAgenda
@@ -509,7 +510,12 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
                     atencionSalaDe(c)?.let { it.llegadaAt ?: it.triajeAt }?.let { pe.saniape.app.data.staff.parsearInstante(it) }
                         ?: kotlinx.datetime.Instant.DISTANT_FUTURE
                 }
-                else citasFiltradas
+                else when (filtroResumen.takeIf { resumenHoyActivo }) {
+                    // 📋 Chip del resumen tocado: el MISMO criterio que el número del chip.
+                    pe.saniape.app.data.staff.ClaveResumen.SinConfirmar -> ahoraHHMM().let { a -> citasFiltradas.filter { pe.saniape.app.data.staff.esSinConfirmarHoy(it, a) } }
+                    pe.saniape.app.data.staff.ClaveResumen.ConSaldo -> citasFiltradas.filter { pe.saniape.app.data.staff.esConSaldoHoy(it, estadosPago[it.id]) }
+                    else -> citasFiltradas
+                }
     fun alternarSoloEspera() { soloEspera = !soloEspera }
 
     /** Cita a la que se le está marcando la llegada (para el "…" del botón). */
@@ -845,6 +851,7 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
         }.orEmpty()
         cargarDia(fechaSel)
         cargarAuxiliares()
+        cargarAusentesHoy()
         // Auto-refresco en vivo: si desde la web se agenda/cambia/cancela una cita, la
         // agenda visible se recarga sola. Best-effort — si no conecta, no pasa nada.
         // Multisede: al cambiar de sede se recargan UNA vez las citas visibles y
@@ -1292,6 +1299,15 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
 
     var estadosPago by mutableStateOf<Map<String, pe.saniape.app.data.staff.EstadoPagoCita>>(emptyMap()); private set
     private var estadosPagoJob: kotlinx.coroutines.Job? = null
+
+    /** 🦷 ¿El 💰 de esta cita cobra la visita entera (consulta + servicios de la atención puntual)? */
+    fun cobraVisita(cita: CitaStaff): Boolean =
+        pe.saniape.app.data.staff.cobraVisitaEntera(esDental(cita), cita.estado, cita.tipo, estadosPago[cita.id])
+
+    /** Lo que se PINTA del pago: en la visita dental con servicios por cobrar, todo junto (como la web). */
+    fun estadoPagoVisible(cita: CitaStaff): pe.saniape.app.data.staff.EstadoPagoCita? =
+        if (cobraVisita(cita)) pe.saniape.app.data.staff.conServiciosVisita(estadosPago[cita.id]) { pe.saniape.app.data.staff.dineroActivo(it) }
+        else estadosPago[cita.id]
 
     /**
      * ÚNICO lugar donde cambia la lista de citas: la pone y pide, en segundo
@@ -2058,7 +2074,32 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
     fun refrescar() {
         viewModelScope.launch { recargarCitas(); recargarBanners() }
         recargarPedidos()
+        cargarAusentesHoy()
     }
+
+    // ── 📋 Resumen del día (07/12/2026, gemelo de la línea de chips de /citas web) ──
+    /** Los profesionales ausentes todo el día HOY (para el chip «Diego de vacaciones»). */
+    var ausentesHoy by mutableStateOf<List<pe.saniape.app.data.staff.AusenteHoy>>(emptyList()); private set
+    private fun cargarAusentesHoy() {
+        viewModelScope.launch { ausentesHoy = pe.saniape.app.data.staff.HorariosDiaRepo.ausentesDelDia(hoy) }
+    }
+
+    /** El resumen solo se muestra mirando HOY, en la vista del día y sin búsqueda (como la web). */
+    val resumenHoyActivo: Boolean get() = fechaSel == hoy && !modoLista && busqueda.isBlank()
+
+    /** Chip tocado: deja solo las «sin confirmar» o las que «llegan con saldo». */
+    var filtroResumen by mutableStateOf<pe.saniape.app.data.staff.ClaveResumen?>(null); private set
+    fun alternarFiltroResumen(c: pe.saniape.app.data.staff.ClaveResumen?) { filtroResumen = if (filtroResumen == c) null else c }
+
+    /** «HH:MM» de ahora en la zona de la clínica. */
+    fun ahoraHHMM(): String {
+        val a = kotlinx.datetime.Clock.System.now().toLocalDateTime(pe.saniape.app.data.staff.ZONA_CLINICA)
+        return "${a.hour.toString().padStart(2, '0')}:${a.minute.toString().padStart(2, '0')}"
+    }
+
+    fun resumenDelDia(horaTexto: (String) -> String): List<pe.saniape.app.data.staff.ItemResumen> =
+        if (!resumenHoyActivo) emptyList()
+        else pe.saniape.app.data.staff.resumenDelDia(citasFiltradas, ahoraHHMM(), { estadosPago[it] }, ausentesHoy, horaTexto)
 }
 
 /** Acciones de una cita (type-safe, en vez de strings mágicos). */

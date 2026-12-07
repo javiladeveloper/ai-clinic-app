@@ -102,7 +102,16 @@ class PacientesViewModel(private val ctx: ContextoStaff) : ViewModel() {
     val puedeFiltrarDiagnostico: Boolean get() = pe.saniape.app.data.staff.verHistoriaClinica(ctx)
     /** Las etiquetas de la lista cargada (la del filtro). */
     val etiquetasDisponibles: List<String> get() = pe.saniape.app.data.staff.etiquetasDeLista(pacientes.map { it.etiquetas })
-    val hayFiltrosExtra: Boolean get() = filtroEtiqueta != null || filtroEspecialidad != null || filtroDiagnostico != null
+    val hayFiltrosExtra: Boolean get() = filtroEtiqueta != null || filtroEspecialidad != null || filtroDiagnostico != null || filtroSesion != null
+
+    // ── «¿En qué sesión van?» (07/12/2026, como la web): solo en clínicas que usan sesiones ──
+    var filtroSesion by mutableStateOf<Int?>(null); private set
+    var idsSesion by mutableStateOf<Set<String>?>(null); private set
+    fun cambiarFiltroSesion(v: Int?) {
+        filtroSesion = v
+        idsSesion = null
+        if (v != null) viewModelScope.launch { idsSesion = PacientesRepo.idsPorSesion(v) ?: emptySet() }
+    }
 
     fun cambiarFiltroEtiqueta(v: String?) { filtroEtiqueta = v }
     fun cambiarFiltroEspecialidad(v: String?) {
@@ -118,7 +127,7 @@ class PacientesViewModel(private val ctx: ContextoStaff) : ViewModel() {
         idsDiagnostico = null
         if (v != null) viewModelScope.launch { idsDiagnostico = PacientesRepo.idsConDiagnostico(v, filtroEspecialidad) ?: emptySet() }
     }
-    fun limpiarFiltrosExtra() { filtroEtiqueta = null; cambiarFiltroEspecialidad(null); cambiarFiltroDiagnostico(null) }
+    fun limpiarFiltrosExtra() { filtroEtiqueta = null; cambiarFiltroEspecialidad(null); cambiarFiltroDiagnostico(null); cambiarFiltroSesion(null) }
 
     /** Las opciones de especialidad y diagnóstico se leen una vez (la base las da ya resueltas). */
     private fun cargarOpcionesFiltro() {
@@ -237,7 +246,8 @@ class PacientesViewModel(private val ctx: ContextoStaff) : ViewModel() {
                 } &&
                 (filtroEtiqueta == null || pe.saniape.app.data.staff.tieneEtiqueta(p.etiquetas, filtroEtiqueta!!)) &&
                 (filtroEspecialidad == null || idsEspecialidad?.contains(p.id) == true) &&
-                (filtroDiagnostico == null || idsDiagnostico?.contains(p.id) == true)
+                (filtroDiagnostico == null || idsDiagnostico?.contains(p.id) == true) &&
+                (filtroSesion == null || idsSesion?.contains(p.id) == true)
         }
 }
 

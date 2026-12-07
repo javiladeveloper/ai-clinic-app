@@ -134,6 +134,11 @@ fun DialogoAtencionPuntual(
     onCerrar: () -> Unit,
     /** «📅 Agendar la próxima» cuando quedó algo para otra cita. null = no se ofrece (sin permiso). */
     onAgendarProxima: (() -> Unit)? = null,
+    /**
+     * «📝 Receta o indicaciones» al terminar (QA 06/12/2026: tras una extracción no había
+     * dónde dar la receta). null = la clínica no usa recetas o no ve la historia: no se ofrece.
+     */
+    onReceta: (() -> Unit)? = null,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -212,7 +217,7 @@ fun DialogoAtencionPuntual(
     }
 
     // ── Después de registrar: cobro y recibo ──────────────────────────────
-    resultado?.let { res -> CierrePuntual(res, citaId, pacienteId, puedeCobrar, onCerrar, acciones, onAgendarProxima); return }
+    resultado?.let { res -> CierrePuntual(res, citaId, pacienteId, puedeCobrar, onCerrar, acciones, onAgendarProxima, onReceta); return }
 
     DialogoForm(
         titulo = "🦷 Atender",
@@ -414,6 +419,7 @@ private fun CierrePuntual(
     res: ResultadoPuntual, citaId: String, pacienteId: String, puedeCobrar: Boolean,
     onCerrar: () -> Unit, acciones: pe.saniape.app.ui.AccionesNativas,
     onAgendarProxima: (() -> Unit)?,
+    onReceta: (() -> Unit)?,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -469,6 +475,22 @@ private fun CierrePuntual(
             if (conAtencion) {
                 Text(res.resumen, color = c.texto, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                 Text("Ya está en su odontograma como realizado.", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        // 📝 Receta o indicaciones de lo que se hizo (gemelo de la web, QA 06/12/2026).
+        if (onReceta != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp))
+                    .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("¿Le das medicación o cuidados para la casa?", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).border(1.dp, c.navy, RoundedCornerShape(Sania.shape.sm.dp))
+                        .clickable { onReceta() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                ) { Text("📝 Receta o indicaciones", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
         }
         // Lo que quedó «para otra cita»: a la vista, con el atajo para agendarla.

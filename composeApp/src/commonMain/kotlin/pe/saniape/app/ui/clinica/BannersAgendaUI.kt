@@ -58,6 +58,8 @@ fun BannersAgendaUI(
     avisoAbierto: String? = null,
     soloChips: Boolean = true,
     onAlternar: (String) -> Unit = {},
+    /** 📋 «Confirmar las de mañana» (07/12/2026): abre la lista de las que faltan; null = sin permiso. */
+    onConfirmarManana: (() -> Unit)? = null,
 ) {
     val c = Sania.colors
     val acciones = recordarAcciones()
@@ -144,6 +146,19 @@ fun BannersAgendaUI(
                 colorFg = c.info, colorBg = c.infoBg,
                 abierto = !soloChips, onAlternar = { onAlternar(AVISO_MANANA) },
             ) {
+                // 📋 Cuántas faltan confirmar y, a un toque, la lista para hacerlo en lote.
+                val avance = pe.saniape.app.data.staff.avanceConfirmacion(banners.manana.map { it.cita.estado to it.cita.confirmadaPorPaciente })
+                if (avance.faltan > 0) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(Sania.shape.sm.dp))
+                            .background(c.pendBg).padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Text("📞 ${avance.faltan} sin confirmar · ${avance.confirmadas} de ${avance.total} confirmadas",
+                            color = c.pend, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        onConfirmarManana?.let { MiniBoton("📋 Confirmar", c.pend, onClick = it) }
+                    }
+                }
                 banners.manana.forEach { item ->
                     val cita = item.cita
                     val riesgoAlto = item.riesgo.nivel == NivelRiesgo.Alto && !cita.confirmadaPorPaciente

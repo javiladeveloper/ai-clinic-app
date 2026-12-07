@@ -76,6 +76,70 @@ fun horaDeMin(min: Int, corta: Boolean = false): String {
 fun tramoTexto(t: Tramo): String =
     if ((t.ini < 720) == (t.fin <= 720)) "${horaDeMin(t.ini, true)}–${horaDeMin(t.fin)}" else "${horaDeMin(t.ini)}–${horaDeMin(t.fin)}"
 
+/** Cada cuánto se ofrecen las horas al tocar un hueco libre. */
+const val PASO_HUECO_MIN = 15
+/** Lo mínimo que tiene que quedar libre para ofrecer agendar ahí. */
+const val MINIMO_HUECO_MIN = 15
+/** Cuánto tiene que durar el hueco para decir «puede» si no se sabe la duración. */
+const val DURACION_CONSULTA_MIN = 30
+
+/**
+ * 🕘 Tocar un hueco libre en Horarios (07/12/2026, gemelo de horaParaHueco web): qué
+ * hora se propone para la cita. [pedido] = donde se tocó o, desde el chip, el inicio
+ * del tramo. Redondea hacia abajo a 15 min sin salirse del tramo; si es hoy, nunca
+ * antes de ahora (redondeado hacia arriba). null si en ese tramo ya no queda espacio.
+ */
+fun horaParaHueco(libre: Tramo, pedido: Int, ahora: Int? = null): Int? {
+    var min = maxOf(libre.ini, pedido / PASO_HUECO_MIN * PASO_HUECO_MIN)
+    if (ahora != null && min < ahora) min = (ahora + PASO_HUECO_MIN - 1) / PASO_HUECO_MIN * PASO_HUECO_MIN
+    return if (libre.fin - min >= MINIMO_HUECO_MIN) min else null
+}
+
+/** 990 → «16:30» (lo que espera el formulario de cita). */
+fun aHHMM(min: Int): String = "${((min / 60) % 24).toString().padStart(2, '0')}:${(min % 60).toString().padStart(2, '0')}"
+
+data class ProfLibres(val id: String, val nombre: String, val atiende: Boolean, val libres: List<Tramo>)
+data class Cercano(val id: String, val nombre: String, val hora: Int)
+data class QuienPuede(val pueden: List<Pair<String, String>>, val cercanos: List<Cercano>)
+
+/**
+ * 🕘 «¿Quién puede a tal hora?» (07/12/2026, gemelo de quienPuede web). El paciente
+ * llama: «¿hay algo el jueves a las 5?». [QuienPuede.pueden]: (id, nombre) de quienes
+ * tienen libre de [hora] a hora + [duracion]. Si nadie, [QuienPuede.cercanos]: la hora
+ * libre más cercana de cada uno ese día (a 15 min; hoy nunca antes de [ahora]), de la
+ * más cercana a la más lejana, hasta 4.
+ */
+fun quienPuede(profs: List<ProfLibres>, hora: Int, duracion: Int = DURACION_CONSULTA_MIN, ahora: Int? = null): QuienPuede {
+    val yaPaso = ahora != null && hora < ahora
+    val pueden = if (yaPaso) emptyList() else profs
+        .filter { p -> p.atiende && p.libres.any { it.ini <= hora && hora + duracion <= it.fin } }
+        .map { it.id to it.nombre }
+    if (pueden.isNotEmpty()) return QuienPuede(pueden, emptyList())
+
+    fun arriba(m: Int) = (m + PASO_HUECO_MIN - 1) / PASO_HUECO_MIN * PASO_HUECO_MIN
+    fun abajo(m: Int) = m / PASO_HUECO_MIN * PASO_HUECO_MIN
+    data class C(val c: Cercano, val dist: Int)
+    val cercanos = mutableListOf<C>()
+    for (p in profs) {
+        if (!p.atiende) continue
+        var mejor: Pair<Int, Int>? = null // hora, distancia
+        for (l in p.libres) {
+            val desde = if (ahora != null) maxOf(l.ini, arriba(ahora)) else l.ini
+            val hasta = l.fin - duracion
+            if (hasta < desde) continue
+            var h = minOf(maxOf(hora, desde), hasta)
+            h = if (h > hora) arriba(h) else abajo(h)
+            if (h < desde || h > hasta) h = arriba(desde)
+            if (h > hasta) continue
+            val dist = kotlin.math.abs(h - hora)
+            if (mejor == null || dist < mejor.second) mejor = h to dist
+        }
+        mejor?.let { (h, d) -> cercanos += C(Cercano(p.id, p.nombre, h), d) }
+    }
+    val orden = cercanos.sortedWith(compareBy<C>({ it.dist }, { it.c.hora }, { it.c.nombre }))
+    return QuienPuede(emptyList(), orden.take(4).map { it.c })
+}
+
 /** «45 min», «1 h», «1 h 30 min». */
 fun duracionTexto(min: Int): String {
     val h = min / 60; val m = min % 60
@@ -175,6 +239,25 @@ object HorariosDiaRepo {
 
     private val DIA = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
     private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.content?.takeIf { it != "null" }
+
+    /**
+     * Los profesionales ACTIVOS ausentes TODO el día (para el resumen de la agenda): nombre
+     * corto + motivo. Las ausencias por horas no cuentan (ese día atiende). Nunca rompe la
+     * agenda: ante cualquier fallo, nadie.
+     */
+    suspend fun ausentesDelDia(fecha: String): List<AusenteHoy> = runCatching {
+        val pg = Supabase.client.postgrest
+        val aus = pg["ausencias_profesional"].select(Columns.list("terapeuta_id, motivo, hora_desde, hora_hasta")) {
+            filter { lte("desde", fecha); gte("hasta", fecha) }
+        }.decodeList<JsonObject>().filter { it.s("hora_desde") == null || it.s("hora_hasta") == null }
+            .mapNotNull { o -> o.s("terapeuta_id")?.let { it to o.s("motivo") } }
+            .distinctBy { it.first }
+        if (aus.isEmpty()) return emptyList()
+        val nombres = pg["terapeutas"].select(Columns.list("id, nombre")) {
+            filter { isIn("id", aus.map { it.first }); eq("estado", "Activo") }
+        }.decodeList<JsonObject>().mapNotNull { o -> o.s("id")?.let { it to (o.s("nombre") ?: "") } }.toMap()
+        aus.mapNotNull { (id, motivo) -> nombres[id]?.takeIf { it.isNotBlank() }?.let { AusenteHoy(nombreCorto(it), motivo) } }
+    }.getOrDefault(emptyList())
 
     /** Lee el día (RLS de la clínica): profesionales activos, sus turnos, citas y ausencias. */
     suspend fun cargar(fecha: String): DiaHorarios {

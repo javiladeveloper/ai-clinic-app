@@ -106,6 +106,11 @@ fun PantallaInicioStaff(
     var notifs by remember { mutableStateOf<List<pe.saniape.app.data.staff.NotificacionClinica>>(emptyList()) }
     var verNotifs by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // 📜 Términos nuevos sin aceptar (solo el Admin; el servidor decide). Una lectura al abrir.
+    var terminosPendientes by remember { mutableStateOf<pe.saniape.app.data.staff.EstadoTerminos?>(null) }
+    androidx.compose.runtime.LaunchedEffect(ctx.esAdmin) {
+        if (ctx.esAdmin) terminosPendientes = pe.saniape.app.data.staff.LegalRepo.estado()
+    }
 
     // 🪑 Sala de espera (todas las clínicas, 09/11/2026). Con sala médica (triaje o
     // flujo médico) también se pide la `cola` (llegada / triaje / consulta de la
@@ -344,6 +349,11 @@ fun PantallaInicioStaff(
                         Text(fechaHumanaHoy() + if (navidad) " · ¡Felices fiestas!" else "", color = c.textoSuave, fontSize = Sania.txt.pequeno)
                         if (navidad) GuirnaldaNavidad(colorCable = c.textoSuave, modifier = Modifier.padding(top = 6.dp))
                     }
+                }
+
+                // ── 📜 TÉRMINOS NUEVOS (solo el Admin; el servidor dice si falta aceptar) ──
+                terminosPendientes?.takeIf { it.pendiente }?.let { t ->
+                    item(key = "aviso-terminos") { AvisoTerminos(t) { terminosPendientes = null } }
                 }
 
                 // ── PRIMEROS PASOS (solo clínicas nuevas y solo el Admin; DALU nunca) ──

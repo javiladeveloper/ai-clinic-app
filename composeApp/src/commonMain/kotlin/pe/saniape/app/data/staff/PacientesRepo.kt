@@ -1771,6 +1771,27 @@ object PacientesRepo {
         ids
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
 
+    /**
+     * «¿En qué sesión van?» (07/12/2026, gemelo del filtro de la web): los pacientes con un
+     * tratamiento ACTIVO con sesiones y exactamente [completadas] hechas (el «3/10» de la
+     * barrita). Por páginas de 1000. null = no se pudo leer.
+     */
+    suspend fun idsPorSesion(completadas: Int): Set<String>? = try {
+        val ids = mutableSetOf<String>()
+        var desde = 0L
+        while (true) {
+            val filas = Supabase.client.postgrest["tratamientos"]
+                .select(Columns.list("paciente_id")) {
+                    filter { eq("estado", "Activo"); gt("total_sesiones", 0); eq("sesiones_completadas", completadas) }
+                    range(desde, desde + 999)
+                }.decodeList<JsonObject>()
+            filas.mapNotNullTo(ids) { it.str("paciente_id") }
+            if (filas.size < 1000) break
+            desde += 1000
+        }
+        ids
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+
     /** Opciones del filtro «Diagnóstico» (CIE de las atenciones + diagnóstico de citas y tratamientos). */
     suspend fun diagnosticosClinica(especialidadId: String?): List<OpcionDiagnostico> = runCatching {
         Supabase.client.postgrest.rpc("diagnosticos_de_pacientes", buildJsonObject {

@@ -115,6 +115,11 @@ fun TarjetaCita(
      * de siempre (💰 Pagado / ⚠ Debe de la Consulta/Evaluación).
      */
     estadoPago: pe.saniape.app.data.staff.EstadoPagoCita? = null,
+    /**
+     * 🦷 La visita dental ya atendida dejó servicios por cobrar (QA 06/12/2026): su 💰 se
+     * ofrece aunque la consulta ya esté pagada, y cobra todo junto ([cobraVisitaEntera]).
+     */
+    cobrarVisita: Boolean = false,
     /** "🧠 Evaluación": la cita es de una evaluación psicológica y quien mira puede trabajarla. */
     evaluacionPsico: Boolean = false,
     /**
@@ -349,7 +354,7 @@ fun TarjetaCita(
                 // La dental que evalúa: «🦷 Atender» (abre la atención simple).
                 dental = verClinico && odontologia && cita.pacienteId != null && flujo.esCitaQueEvalua(cita.tipo),
                 evaluacionPsico = verClinico && evaluacionPsico && cita.tratamientoId != null,
-                cobrar = cobrable && puedeCobrar && !pagada,
+                cobrar = puedeCobrar && ((cobrable && !pagada) || cobrarVisita),
                 // Cita SIN precio (las importadas de Google Calendar entran sin
                 // servicio ni costo): sin precio no hay 💰, así que se le pone aquí.
                 ponerPrecio = puedeCobrar && cita.tipo != "Sesión" && (cita.costo ?: 0.0) <= 0 &&
@@ -674,7 +679,7 @@ private fun formato2(n: Double): String {
  * se agendó hoy, "Hemos confirmado su cita en …" (Centro OMER, 2026-10-14).
  * null = cita pasada o cerrada (se abre el chat vacío).
  */
-private fun mensajeWhatsAppDeCita(cita: CitaStaff, flujo: FlujoClinica): String? {
+internal fun mensajeWhatsAppDeCita(cita: CitaStaff, flujo: FlujoClinica): String? {
     val ctx = pe.saniape.app.data.staff.StaffContextoRepo.actual
     val zona = ctx?.zonaDeSede(cita.sedeId)
     val hoy = pe.saniape.app.data.staff.hoyEnIso(zona)

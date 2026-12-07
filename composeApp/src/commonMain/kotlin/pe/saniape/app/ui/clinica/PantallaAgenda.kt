@@ -174,6 +174,8 @@ fun PantallaAgenda(
     var pasarEval by remember { mutableStateOf<CitaStaff?>(null) }
     // "💰 Cobrar" de una Consulta/Evaluación (método + fecha del pago).
     var cobrar by remember { mutableStateOf<CitaStaff?>(null) }
+    // 🦷 Cobro de la visita dental entera (consulta + servicios de la atención puntual).
+    var cobroVisita by remember { mutableStateOf<CitaStaff?>(null) }
     // "↺ Anular cobro" (cobro dividido, solo Admin): se confirma antes de borrar de caja.
     var anularCobroCita by remember { mutableStateOf<CitaStaff?>(null) }
     // "💲 Poner precio" de una cita sin costo.
@@ -208,6 +210,8 @@ fun PantallaAgenda(
     var cerrandoCaja by remember { mutableStateOf(false) }
     // 🕘 Horarios y 💰 Cobros de hoy a un toque (20/11/2026, gemelo de la web).
     var verHorarios by remember { mutableStateOf(false) }
+    // 📋 Confirmar las de mañana: los ids de la lista, fijados al abrir (no se reordena).
+    var confirmarMananaIds by remember { mutableStateOf<List<String>?>(null) }
     var verCobrosHoy by remember { mutableStateOf(false) }
     // Derivación cuya evaluación se está agendando: se marca procesada SOLO si la
     // cita se guarda (antes se marcaba al abrir el form, aunque se cancelara).
@@ -843,7 +847,8 @@ fun PantallaAgenda(
                     else abrirTratamientoDeCita(cita, null)
                     AccionTarjeta.Llego -> vm.marcarLlegada(cita)
                     AccionTarjeta.Triaje -> triajeCita = cita
-                    AccionTarjeta.Cobrar -> cobrar = cita
+                    // 🦷 Visita dental con servicios por cobrar: se cobra todo junto (como la web).
+                    AccionTarjeta.Cobrar -> if (vm.cobraVisita(cita)) cobroVisita = cita else cobrar = cita
                     // La consulta guiada, nativa (antes se abría en la web).
                     AccionTarjeta.Atender -> atendiendo = Atendiendo(cita.id)
                     AccionTarjeta.EvaluacionPsico -> evalPsico = cita to kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
@@ -915,6 +920,16 @@ fun PantallaAgenda(
                             onReintentar = { vm.reintentarMes() },
                         )
                     }
+                }
+                // 📋 Resumen del día (07/12/2026, como la web): lo importante de HOY en una línea.
+                val resumenHoy = vm.resumenDelDia { hora12(it) }
+                if (resumenHoy.isNotEmpty()) item(key = "resumen-dia") {
+                    pe.saniape.app.ui.clinica.agenda.componentes.ResumenDiaLinea(
+                        items = resumenHoy,
+                        activo = vm.filtroResumen,
+                        onFiltrar = { vm.alternarFiltroResumen(it) },
+                        onAusentes = { verHorarios = true },
+                    )
                 }
                 // Avisos de la agenda en UNA fila de chips (03/12/2026, igual que la web):
                 // pedidos, sin cobrar, derivaciones, sin cerrar, mañana y sin próxima cita.
@@ -994,6 +1009,9 @@ fun PantallaAgenda(
                                 avisoAbierto = avisoAbierto,
                                 soloChips = soloChips,
                                 onAlternar = alternar,
+                                onConfirmarManana = if (ctx.puede("agendar")) {
+                                    { confirmarMananaIds = pe.saniape.app.data.staff.listaParaConfirmar(b.manana) }
+                                } else null,
                             )
                         }
                         avisoEspera?.takeIf { ver("lista-espera") }?.let { d ->
@@ -1176,7 +1194,8 @@ fun PantallaAgenda(
                                 crearTratamiento = ctx.puede("sesiones") && vm.flujoDe(cita).esCitaQueEvalua(cita.tipo),
                                 flujo = vm.flujoDe(cita),
                                 puedeCobrar = ctx.puede("pagos"),
-                                estadoPago = vm.estadosPago[cita.id],
+                                estadoPago = vm.estadoPagoVisible(cita),
+                                cobrarVisita = vm.cobraVisita(cita),
                                 mediosPago = vm.mediosPago[cita.id],
                                 anularCobro = vm.puedeAnularCobro(cita),
                                 // 📝 Receta / indicaciones de la cita atendida (con el módulo y el permiso).
@@ -1432,6 +1451,19 @@ fun PantallaAgenda(
                             )
                         }
                     },
+                    // 📝 Receta o indicaciones de lo que se hizo (QA 06/12/2026, como la web).
+                    // La ventana se cierra y se abre la receta (el host va debajo de los
+                    // diálogos); lo que no se cobró queda por cobrar en el 💰 de la cita.
+                    onReceta = vm.prefillReceta(cita, profesionalEvaluacion(cita))
+                        ?.takeIf { vm.recetaAplica(cita, profesionalEvaluacion(cita)) }
+                        ?.let { pf ->
+                            {
+                                completar = null; revisada = null
+                                scope.launch {
+                                    pe.saniape.app.ui.clinica.recetas.RecetaTrasAtencion.abrir(pf, yaTiene = vm.recetaVinculadaDe(cita))
+                                }
+                            }
+                        },
                 )
             } else {
                 // Un solo paso: la revisión completa la evaluación (ver
@@ -1926,6 +1958,18 @@ fun PantallaAgenda(
             containerColor = c.superficie,
         )
     }
+    cobroVisita?.let { cita ->
+        val pac = cita.pacienteId
+        if (pac == null) cobroVisita = null
+        else pe.saniape.app.ui.clinica.odontologia.DialogoCobroVisita(
+            citaId = cita.id,
+            pacienteId = pac,
+            pacienteNombre = cita.pacienteNombre,
+            total = vm.estadoPagoVisible(cita)?.deuda ?: 0.0,
+            onCerrar = { cobroVisita = null },
+            onCobrado = { vm.refrescar() },
+        )
+    }
     cobrar?.let { cita ->
         // Vuelto con otro medio: el modal lo deja aquí justo antes de confirmar.
         val vueltoCobro = remember(cita.id) { mutableStateOf<pe.saniape.app.data.staff.VueltoCobro?>(null) }
@@ -2336,7 +2380,24 @@ fun PantallaAgenda(
 
     if (verHorarios) {
         Box(Modifier.fillMaxSize().background(c.fondo)) {
-            pe.saniape.app.ui.clinica.agenda.PantallaHorariosDia(vm.fechaSel, esHoy = vm.fechaSel == vm.hoy) { verHorarios = false }
+            // 🕘 Tocar un horario libre (o un «¿Quién puede?») abre la Nueva cita prellenada (07/12/2026).
+            pe.saniape.app.ui.clinica.agenda.PantallaHorariosDia(
+                fechaInicial = vm.fechaSel, hoy = vm.hoy,
+                onAgendar = if (ctx.puede("agendar")) { ter, f, h ->
+                    verHorarios = false
+                    prefillEval = PrefillCita(tipo = "Consulta", pacienteId = null, pacienteNombre = null, fecha = f, hora = h, terapeutaId = ter, hueco = true)
+                } else null,
+            ) { verHorarios = false }
+        }
+    }
+    confirmarMananaIds?.let { ids ->
+        Box(Modifier.fillMaxSize().background(c.fondo)) {
+            val porId = vm.bannersVisibles?.manana.orEmpty().associateBy { it.cita.id }
+            pe.saniape.app.ui.clinica.agenda.PantallaConfirmarManana(
+                filas = ids.mapNotNull { porId[it] },
+                flujo = ctx.flujo,
+                onCerrar = { confirmarMananaIds = null; vm.refrescar() },
+            )
         }
     }
     if (verCobrosHoy) {

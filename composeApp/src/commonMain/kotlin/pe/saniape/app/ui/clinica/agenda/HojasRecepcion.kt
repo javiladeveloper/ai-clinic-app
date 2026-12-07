@@ -82,13 +82,28 @@ private fun minutosAhora(): Int {
 
 // ───────────────────────── 🕘 Horarios ─────────────────────────
 
+/**
+ * 🕘 Horarios del día. Desde el 07/12/2026 (gemelo de la web): se cambia de día, se busca
+ * «¿Quién puede a las…?» y, con [onAgendar], tocar un horario libre abre la Nueva cita
+ * con ese profesional, ese día y esa hora.
+ */
 @Composable
-fun PantallaHorariosDia(fecha: String, esHoy: Boolean, onCerrar: () -> Unit) {
+fun PantallaHorariosDia(
+    fechaInicial: String,
+    hoy: String,
+    onAgendar: ((terapeutaId: String, fecha: String, hora: String) -> Unit)? = null,
+    onCerrar: () -> Unit,
+) {
     val c = Sania.colors
     ManejarAtras(activo = true, onAtras = onCerrar)
+    var fecha by remember { mutableStateOf(fechaInicial) }
+    val esHoy = fecha == hoy
     var dia by remember(fecha) { mutableStateOf<DiaHorarios?>(null) }
     var error by remember(fecha) { mutableStateOf(false) }
     var ahora by remember { mutableStateOf<Int?>(null) }
+    var horaBuscada by remember { mutableStateOf<Int?>(null) }
+    var eligiendoHora by remember { mutableStateOf(false) }
+    var eligiendoFecha by remember { mutableStateOf(false) }
     LaunchedEffect(fecha) {
         runCatching { HorariosDiaRepo.cargar(fecha) }.onSuccess { dia = it }.onFailure { error = true }
     }
@@ -96,9 +111,14 @@ fun PantallaHorariosDia(fecha: String, esHoy: Boolean, onCerrar: () -> Unit) {
         while (esHoy) { ahora = minutosAhora(); delay(60_000) }
         ahora = null
     }
+    // Un día pasado no se agenda (como la web: el hueco de ayer no ofrece nada).
+    val agendar = onAgendar?.takeIf { fecha >= hoy }
     Surface(color = c.fondo, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             CabeceraHoja("🕘 Horarios", pe.saniape.app.data.staff.fechaLegibleCorta(fecha), onCerrar)
+            SelectorDiaHorarios(fecha, hoy,
+                onCambiar = { fecha = it },
+                onElegir = { eligiendoFecha = true })
             val d = dia
             when {
                 error -> Text("No se pudieron leer los horarios. Revisa tu conexión.", color = c.error, fontSize = 13.sp, modifier = Modifier.padding(Sania.dim.lg))
@@ -109,18 +129,115 @@ fun PantallaHorariosDia(fecha: String, esHoy: Boolean, onCerrar: () -> Unit) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(Sania.dim.lg),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item { LeyendaHorarios(ahora) }
-                    items(d.filas, key = { it.terapeutaId }) { f -> TarjetaHorario(f, d.rango, ahora) }
+                    item {
+                        BuscadorQuienPuede(d, horaBuscada, ahora,
+                            onElegirHora = { eligiendoHora = true },
+                            onQuitar = { horaBuscada = null },
+                            onAgendar = agendar?.let { a -> { id: String, min: Int -> a(id, fecha, pe.saniape.app.data.staff.aHHMM(min)) } })
+                    }
+                    item { LeyendaHorarios(ahora, agendar != null) }
+                    items(d.filas, key = { it.terapeutaId }) { f ->
+                        TarjetaHorario(f, d.rango, ahora,
+                            onTocarLibre = agendar?.let { a -> { l: Tramo ->
+                                pe.saniape.app.data.staff.horaParaHueco(l, l.ini, ahora)?.let { min -> a(f.terapeutaId, fecha, pe.saniape.app.data.staff.aHHMM(min)) }
+                            } })
+                    }
                 }
             }
+        }
+    }
+    if (eligiendoHora) {
+        pe.saniape.app.ui.clinica.pacientes.DialogoHora(
+            horaInicial = horaBuscada?.let { pe.saniape.app.data.staff.aHHMM(it) } ?: "17:00",
+            onElegir = { hhmm -> val p = hhmm.split(":"); horaBuscada = (p.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.toIntOrNull() ?: 0); eligiendoHora = false },
+            onCerrar = { eligiendoHora = false },
+        )
+    }
+    if (eligiendoFecha) {
+        pe.saniape.app.ui.clinica.pacientes.DialogoFecha(
+            onElegir = { f -> fecha = f.take(10); eligiendoFecha = false },
+            onCerrar = { eligiendoFecha = false },
+            inicial = fecha,
+        )
+    }
+}
+
+/** ‹ día › y «Hoy»: para mirar otro día sin cerrar la hoja. */
+@Composable
+private fun SelectorDiaHorarios(fecha: String, hoy: String, onCambiar: (String) -> Unit, onElegir: () -> Unit) {
+    val c = Sania.colors
+    Row(
+        Modifier.fillMaxWidth().background(c.superficie).padding(horizontal = Sania.dim.lg, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        @Composable fun boton(texto: String, onClick: () -> Unit) = Text(texto, color = c.navy, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, c.borde, RoundedCornerShape(50)).clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 6.dp))
+        boton("‹") { onCambiar(pe.saniape.app.data.staff.sumarDiasIso(fecha, -1)) }
+        Text("📅 ${pe.saniape.app.data.staff.fechaLegibleCorta(fecha)}", color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onElegir).padding(vertical = 6.dp))
+        if (fecha != hoy) boton("Hoy") { onCambiar(hoy) }
+        boton("›") { onCambiar(pe.saniape.app.data.staff.sumarDiasIso(fecha, 1)) }
+    }
+}
+
+/** «¿Quién puede a las 5?»: el paciente llama y pregunta por una hora. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BuscadorQuienPuede(
+    d: DiaHorarios, hora: Int?, ahora: Int?,
+    onElegirHora: () -> Unit, onQuitar: () -> Unit,
+    onAgendar: ((terapeutaId: String, min: Int) -> Unit)?,
+) {
+    val c = Sania.colors
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.superficie)
+            .border(1.dp, c.borde, RoundedCornerShape(16.dp)).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("¿Quién puede a las", color = c.texto, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Text(hora?.let { horaDeMin(it) } ?: "elegir hora", color = c.navy, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).border(1.5.dp, c.navy, RoundedCornerShape(50)).clickable(onClick = onElegirHora)
+                    .padding(horizontal = 12.dp, vertical = 5.dp))
+            Text("?", color = c.texto, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
+            Spacer(Modifier.weight(1f))
+            if (hora != null) Text("✕", color = c.textoSuave, fontSize = 14.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onQuitar).padding(6.dp))
+        }
+        if (hora == null) return@Column
+        val r = pe.saniape.app.data.staff.quienPuede(
+            d.filas.map { pe.saniape.app.data.staff.ProfLibres(it.terapeutaId, it.nombre, it.atiende, it.libres) }, hora, ahora = ahora,
+        )
+        Spacer(Modifier.height(8.dp))
+        @Composable fun chip(texto: String, onClick: (() -> Unit)?) = Text(texto, color = c.ok, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(c.okBg)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 10.dp, vertical = 5.dp))
+        when {
+            r.pueden.isNotEmpty() -> {
+                Text("Pueden a las ${horaDeMin(hora)}:", color = c.textoSuave, fontSize = 12.sp)
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    r.pueden.forEach { (id, nombre) -> chip(if (onAgendar != null) "＋ $nombre" else nombre, onAgendar?.let { a -> { a(id, hora) } }) }
+                }
+            }
+            r.cercanos.isNotEmpty() -> {
+                Text("A esa hora nadie está libre. Lo más cercano:", color = c.textoSuave, fontSize = 12.sp)
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    r.cercanos.forEach { x -> chip("${if (onAgendar != null) "＋ " else ""}${x.nombre} · ${horaDeMin(x.hora)}", onAgendar?.let { a -> { a(x.id, x.hora) } }) }
+                }
+            }
+            else -> Text("Ese día no queda ningún horario libre.", color = c.textoSuave, fontSize = 12.sp)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LeyendaHorarios(ahora: Int?) {
+private fun LeyendaHorarios(ahora: Int?, agendable: Boolean = false) {
     val c = Sania.colors
+    if (agendable) Text("Toca un horario libre para agendar ahí.", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         @Composable fun item(color: Color, borde: Boolean, texto: String) = Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 18.dp, height = 10.dp).clip(RoundedCornerShape(3.dp)).background(color)
@@ -134,7 +251,7 @@ private fun LeyendaHorarios(ahora: Int?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TarjetaHorario(f: FilaHorario, rango: Tramo, ahora: Int?) {
+private fun TarjetaHorario(f: FilaHorario, rango: Tramo, ahora: Int?, onTocarLibre: ((Tramo) -> Unit)? = null) {
     val c = Sania.colors
     val (estado, fondoEstado, colorEstado) = when {
         f.ausente != null -> Triple(f.ausente, c.pendBg, c.pend)
@@ -179,7 +296,12 @@ private fun TarjetaHorario(f: FilaHorario, rango: Tramo, ahora: Int?) {
         if (f.atiende) {
             Spacer(Modifier.height(8.dp))
             if (f.ocupados.isNotEmpty()) FilaTramos("Ocupado", c.error, c.errorBg, f.ocupados.map { "${tramoTexto(it)} · ${duracionTexto(it.fin - it.ini)}" })
-            FilaTramos("Libre", c.ok, c.okBg, f.libres.map { tramoTexto(it) }.ifEmpty { listOf("sin horas libres") })
+            // Hoy, un libre que ya pasó (o sin 15 min por delante) no se ofrece para agendar.
+            val tocables = if (onTocarLibre == null) emptySet() else
+                f.libres.filter { pe.saniape.app.data.staff.horaParaHueco(it, it.ini, ahora) != null }.toSet()
+            FilaTramos("Libre", c.ok, c.okBg, f.libres.map { tramoTexto(it) }.ifEmpty { listOf("sin horas libres") },
+                onTocar = if (tocables.isEmpty()) null else { i -> f.libres.getOrNull(i)?.takeIf { it in tocables }?.let { onTocarLibre?.invoke(it) } },
+                tocable = { i -> f.libres.getOrNull(i) in tocables })
             if (f.bloqueados.isNotEmpty()) FilaTramos("Permiso", c.textoSuave, c.fondo, f.bloqueados.map { tramoTexto(it) })
         }
     }
@@ -187,15 +309,21 @@ private fun TarjetaHorario(f: FilaHorario, rango: Tramo, ahora: Int?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilaTramos(rotulo: String, color: Color, fondo: Color, textos: List<String>) {
+private fun FilaTramos(
+    rotulo: String, color: Color, fondo: Color, textos: List<String>,
+    onTocar: ((Int) -> Unit)? = null, tocable: (Int) -> Boolean = { false },
+) {
     FlowRow(
         Modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(rotulo, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(58.dp).padding(top = 3.dp))
-        textos.forEach { t ->
-            Text(t, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(fondo).padding(horizontal = 8.dp, vertical = 3.dp))
+        textos.forEachIndexed { i, t ->
+            val toca = onTocar != null && tocable(i)
+            Text(if (toca) "＋ $t" else t, color = color, fontSize = if (toca) 12.sp else 11.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(fondo)
+                    .then(if (toca) Modifier.border(1.dp, color, RoundedCornerShape(50)).clickable { onTocar?.invoke(i) } else Modifier)
+                    .padding(horizontal = if (toca) 10.dp else 8.dp, vertical = if (toca) 5.dp else 3.dp))
         }
     }
 }

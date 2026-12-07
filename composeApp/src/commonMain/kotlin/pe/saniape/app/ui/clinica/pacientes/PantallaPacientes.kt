@@ -151,7 +151,9 @@ fun PantallaPacientes(
                 val etiquetas = vm.etiquetasDisponibles
                 val conEsp = vm.especialidades.size > 1
                 val conDx = vm.puedeFiltrarDiagnostico && vm.diagnosticos.isNotEmpty()
-                if (etiquetas.isNotEmpty() || conEsp || conDx || vm.hayFiltrosExtra) {
+                // «¿En qué sesión van?» (07/12/2026, como la web): solo si la clínica usa sesiones.
+                val conSesion = ctx.usaSesiones
+                if (etiquetas.isNotEmpty() || conEsp || conDx || conSesion || vm.hayFiltrosExtra) {
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (etiquetas.isNotEmpty() || vm.filtroEtiqueta != null)
@@ -162,9 +164,13 @@ fun PantallaPacientes(
                         if (conDx || vm.filtroDiagnostico != null)
                             ChipFiltro("📋 " + (vm.diagnosticos.firstOrNull { it.clave == vm.filtroDiagnostico }?.let(::textoDiagnostico) ?: "Diagnóstico") + " ▾",
                                 vm.filtroDiagnostico != null) { filtroAbierto = "diagnostico" }
+                        if (conSesion || vm.filtroSesion != null)
+                            ChipFiltro("🔢 " + pe.saniape.app.data.staff.etiquetaFiltroSesion(vm.filtroSesion) + " ▾",
+                                vm.filtroSesion != null) { filtroAbierto = "sesion" }
                         if (vm.hayFiltrosExtra) ChipFiltro("✕ Quitar filtros", false) { vm.limpiarFiltrosExtra() }
                     }
-                    if ((vm.filtroEspecialidad != null && vm.idsEspecialidad == null) || (vm.filtroDiagnostico != null && vm.idsDiagnostico == null)) {
+                    if ((vm.filtroEspecialidad != null && vm.idsEspecialidad == null) || (vm.filtroDiagnostico != null && vm.idsDiagnostico == null) ||
+                        (vm.filtroSesion != null && vm.idsSesion == null)) {
                         Text("Buscando…", color = c.textoSuave, fontSize = Sania.txt.mini, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
@@ -283,6 +289,9 @@ fun PantallaPacientes(
             onElegir = { vm.cambiarFiltroEspecialidad(it); filtroAbierto = null }, onCerrar = { filtroAbierto = null })
         "diagnostico" -> DialogoOpcionesFiltro("📋 Diagnóstico", vm.diagnosticos.map { it.clave to "${textoDiagnostico(it)} (${it.pacientes})" },
             vm.filtroDiagnostico, onElegir = { vm.cambiarFiltroDiagnostico(it); filtroAbierto = null }, onCerrar = { filtroAbierto = null })
+        "sesion" -> DialogoOpcionesFiltro("🔢 ¿En qué sesión van?",
+            pe.saniape.app.data.staff.opcionesFiltroSesion().map { (n, t) -> n.toString() to t }, vm.filtroSesion?.toString(),
+            onElegir = { vm.cambiarFiltroSesion(it?.toIntOrNull()); filtroAbierto = null }, onCerrar = { filtroAbierto = null })
     }
 
     if (qrAdmisionAbierto) {

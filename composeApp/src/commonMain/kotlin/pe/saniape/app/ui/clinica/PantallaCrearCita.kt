@@ -121,6 +121,12 @@ data class PrefillCita(
     val tratamientoId: String? = null,    // enlazar la cita al tratamiento que la origina (control)
     /** Multisede: la sede del tratamiento (su primera cita va ahí si el usuario puede agendar en ella). */
     val sedeId: String? = null,
+    /**
+     * 🕘 Viene de tocar un hueco libre en Horarios (07/12/2026, web prefillDesdeHueco):
+     * solo fecha, hora y profesional. El tipo lo sigue decidiendo el formulario (el
+     * paciente que se elija), como una «Nueva cita» normal.
+     */
+    val hueco: Boolean = false,
 )
 
 /**
@@ -195,6 +201,8 @@ fun PantallaCrearCita(
         if (ctx.puede("sesiones")) serviciosUnaVez = pe.saniape.app.data.staff.ServicioEnVisitaRepo.servicios()
     }
 
+    // Prefijado de verdad (derivación, «Repetir», → Evaluación…): un hueco de Horarios no cuenta.
+    val prefijado = prefill != null && !prefill.hueco
     var tipo by remember { mutableStateOf(prefill?.tipo ?: "Consulta") }
     // ¿Quien agenda tocó el tipo? Entonces la atención directa ya no se lo cambia.
     var tipoTocado by remember { mutableStateOf(false) }
@@ -522,7 +530,7 @@ fun PantallaCrearCita(
     // un tipo que quien agenda tocó ni uno prefijado (derivación, «Repetir»…).
     // `tipoInicialAtencionRapida` de la web.
     LaunchedEffect(atencionDirectaForm, paciente?.id, tratamientosDe, tratamientos) {
-        if (!atencionDirectaForm || tipoTocado || prefill != null) return@LaunchedEffect
+        if (!atencionDirectaForm || tipoTocado || prefijado) return@LaunchedEffect
         val vigentes = if (paciente != null && tratamientosDe == paciente?.id)
             tratamientos.filter { it.estado == "Activo" }.map { it.modalidad } else emptyList()
         val deseado = pe.saniape.app.data.staff.tipoInicialAtencionDirecta(tiposVisibles.map { it.valor }, vigentes)
@@ -586,7 +594,7 @@ fun PantallaCrearCita(
             pe.saniape.app.data.staff.tratamientosQueDecidenTipo(tratamientos, especialidad?.id).map { it.modalidad },
             tipoInicial = tipoAntesAuto ?: tipo,
             tiposVisibles = tiposVisibles.map { it.valor },
-            tocadoAMano = tipoTocado, prefijado = prefill != null,
+            tocadoAMano = tipoTocado, prefijado = prefijado,
         ) ?: return@LaunchedEffect
         if (deseado == "Sesión") {
             if (tipo != "Sesión") tipoAntesAuto = tipo
@@ -1346,7 +1354,7 @@ fun PantallaCrearCita(
             ) {
                 // Con prefill nombra lo que se agenda ("Agendar sesión"); antes decía
                 // siempre "Nueva evaluación", también al agendar una sesión o un control.
-                Text(pe.saniape.app.data.staff.tituloFormularioCita(prefill != null, flujoEfectivo.nombreTipo(tipo)),
+                Text(pe.saniape.app.data.staff.tituloFormularioCita(prefijado,flujoEfectivo.nombreTipo(tipo)),
                     color = c.sobreNavy, fontSize = Sania.txt.subtitulo, fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f))
                 // Con el teclado abierto "Guardar cita" queda debajo: el botón sube

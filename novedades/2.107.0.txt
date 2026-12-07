@@ -1,0 +1,8 @@
+La recepción, más rápida.
+---
+• 📋 Arriba de la agenda de hoy, una línea con lo importante: cuántas citas, a qué hora es la siguiente, cuántas faltan confirmar, quiénes llegan con saldo y quién no atiende hoy. Toca un dato para ver solo esas citas.
+• 📞 «Confirmar las de mañana»: desde el aviso de mañana, la lista de las que faltan, con su WhatsApp ya escrito y «✓ Confirmó».
+• 🕘 En Horarios, toca un espacio libre para agendar ahí, busca quién puede atender a una hora y cambia de día.
+• 🦷 Odontología: el 💰 de la visita cobra la consulta y lo que se hizo, todo junto. Al terminar la atención puedes dar la receta o las indicaciones.
+• 🔢 Pacientes: filtra por la sesión en la que van.
+• 📜 El administrador puede aceptar los términos actualizados desde el Inicio.

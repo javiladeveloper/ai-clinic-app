@@ -31,6 +31,12 @@ data class EstadoPagoCita(
     val etiqueta: String = "",
     /** La cita es parte de un paquete (la deuda es del paquete, no de la sesión). */
     val esPaquete: Boolean = false,
+    /**
+     * Lo que falta de los SERVICIOS hechos en esta visita (atención puntual dental que salió
+     * «sin cobrar», QA 06/12/2026). `estado`/`deuda` siguen siendo los de la consulta; para
+     * pintar y cobrar todo junto: [conServiciosVisita]. Ausente (servidor viejo) = null.
+     */
+    val serviciosVisita: Double? = null,
 ) {
     /** ¿Hay algo que mostrar? sin_dato o sin etiqueta = nada. */
     val mostrable: Boolean get() = estado != "sin_dato" && etiqueta.isNotBlank()
