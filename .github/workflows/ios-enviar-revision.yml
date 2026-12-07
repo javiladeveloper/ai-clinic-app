@@ -1,0 +1,43 @@
+name: iOS · Enviar a revisión del App Store
+
+# Envía a revisión de Apple el build que YA está en TestFlight (07/12/2026).
+# No compila: el binario de TestFlight es el mismo que va a la App Store.
+# Crea la versión en App Store Connect, le pone novedades/<versión>.txt, le
+# asocia el último build de esa versión y la envía a revisión; al aprobar se
+# publica sola. Verde = "enviada a revisión", NO "publicada" (Apple revisa
+# horas o días y puede rechazar).
+#
+# Uso: después de que el canal testflight de ios-release.yml termine y Apple
+# procese el build (~15-30 min):
+#   gh workflow run ios-enviar-revision.yml --ref master
+# Corre en Linux: no gasta minutos de macOS.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión (vacío = la de composeApp/build.gradle.kts)"
+        required: false
+        default: ""
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Fastlane (Ruby + bundler)
+        # Pineado a SHA (seguridad): ruby/setup-ruby v1.207.0
+        uses: ruby/setup-ruby@354a1ad156761f5ee2b7b13fa8e09943a5e8d252
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Enviar a revisión
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: bundle exec fastlane ios enviar_revision

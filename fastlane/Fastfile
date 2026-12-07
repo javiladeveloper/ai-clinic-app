@@ -208,4 +208,61 @@ platform :ios do
       },
     )
   end
+
+  # Envía a revisión de Apple el build que YA está en TestFlight (07/12/2026,
+  # Jonathan: «lo del App Store Connect hazlo tú»). No compila nada: crea (o
+  # renombra) la versión de la App Store, le pone las novedades de
+  # novedades/<versión>.txt, le asocia el último build de esa versión y la envía
+  # a revisión. Al aprobar, sale sola (automatic_release).
+  #
+  # Es el clic que faltaba después de `beta`: el binario de TestFlight y el de
+  # la App Store son el mismo, no hace falta volver a subirlo. Corre en Linux
+  # (workflow ios-enviar-revision.yml): sin Xcode, sin minutos de macOS.
+  desc "Envía a revisión de Apple el build de TestFlight de la versión actual"
+  lane :enviar_revision do
+    asc_key = ENV["ASC_KEY_CONTENT"].to_s
+    asc_key_is_b64 = !asc_key.include?("PRIVATE KEY")
+    app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"].to_s.strip,
+      issuer_id: ENV["ASC_ISSUER_ID"].to_s.strip,
+      key_content: asc_key,
+      is_key_content_base64: asc_key_is_b64,
+    )
+
+    version = (ENV["VERSION"].to_s.strip.empty? ? version_android : ENV["VERSION"].to_s.strip)
+    # Sin builds de esa versión devuelve initial_build_number (0): es la señal.
+    build = latest_testflight_build_number(app_identifier: "pe.saniape.app", version: version, initial_build_number: 0)
+    UI.user_error!("No hay ningún build #{version} en TestFlight: primero corre el canal testflight") unless build.to_i > 0
+    UI.message("Versión #{version}, build #{build}")
+
+    # Novedades: "titular\n---\nviñetas" → titular, línea en blanco, viñetas.
+    archivo = ["../novedades/#{version}.txt", "novedades/#{version}.txt"].find { |p| File.exist?(p) }
+    UI.user_error!("Falta novedades/#{version}.txt") unless archivo
+    titular, cuerpo = File.read(archivo).split(/^---\s*$/, 2).map(&:strip)
+    notas = [titular, cuerpo].compact.reject(&:empty?).join("\n\n")[0, 4000]
+
+    # Carpeta de metadatos vacía: solo viajan las novedades; la ficha (textos,
+    # capturas) se sigue editando en App Store Connect.
+    vacia = File.expand_path("metadata-ios-vacia", Dir.pwd)
+    FileUtils.mkdir_p(vacia)
+
+    upload_to_app_store(
+      app_identifier: "pe.saniape.app",
+      app_version: version,
+      build_number: build.to_s,
+      skip_binary_upload: true,
+      skip_screenshots: true,
+      metadata_path: vacia,
+      release_notes: { "default" => notas },
+      submit_for_review: true,
+      automatic_release: true,
+      force: true,
+      run_precheck_before_submit: false,
+      precheck_include_in_app_purchases: false,
+      submission_information: {
+        export_compliance_uses_encryption: false,
+        add_id_info_uses_idfa: false,
+      },
+    )
+  end
 end
