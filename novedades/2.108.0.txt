@@ -4,3 +4,5 @@ Odontología: atender con más detalle.
 • 📋 Las piezas pendientes de un plan aparecen en «Quedó pendiente»: al hacerlas hoy se registran como la siguiente sesión de ese plan, sin crear otro tratamiento ni cobrar dos veces.
 • 🆓 Los servicios sin precio de lista (garantía, control) se registran en S/ 0.
 • 🖨 Receta: nueva hoja «A4: original + copia».
+• 🦴 Reumatología y traumatología: frases, diagnósticos frecuentes y exámenes de su especialidad (ya no los de medicina general).
+• 💬 Recordatorios: nueva opción «Al agendar la cita» — el paciente recibe la fecha y la hora por WhatsApp a los pocos minutos.
