@@ -88,6 +88,8 @@ internal fun PasoMotivo(vm: AtencionViewModel, d: DatosConsultaApp, soloLectura:
                 d.flags.variante == "podologia" -> "Ej. Uña encarnada en el dedo gordo"
                 vm.oftalmo -> "Ej. Ve borroso de cerca, le cuesta leer"
                 vm.otorrino -> "Ej. Oído tapado y zumbido desde hace 1 semana"
+                vm.reuma -> "Ej. Dolor e hinchazón en manos, rigidez por las mañanas"
+                vm.trauma -> "Ej. Dolor de rodilla tras una caída"
                 else -> "Ej. Dolor de garganta y fiebre"
             },
         )
@@ -240,8 +242,12 @@ internal fun PasoExamen(vm: AtencionViewModel, d: DatosConsultaApp, soloLectura:
             },
             valor = vm.borrador.textos["examen_fisico"].orEmpty(), onChange = { vm.texto("examen_fisico", it) },
             frases = frasesDe(d, "examen", vm.pediatria, vm.derma, vm.oftalmo, vm.otorrino, vm.nutri), soloLectura = soloLectura, minLineas = if (psiq || oftalmo) 3 else 6,
-            placeholder = if (dental) "Ej. Tejidos blandos sin alteraciones; pieza 36 con cavidad profunda…"
-            else "Ej. BEG, LOTEP. Orofaringe congestiva, amígdalas hipertróficas con exudado…",
+            placeholder = when {
+                dental -> "Ej. Tejidos blandos sin alteraciones; pieza 36 con cavidad profunda…"
+                vm.reuma -> "Ej. BEG. Sinovitis en MCF e IFP de ambas manos, squeeze test positivo…"
+                vm.trauma -> "Ej. Rodilla derecha: edema leve, dolor en interlínea medial, McMurray positivo…"
+                else -> "Ej. BEG, LOTEP. Orofaringe congestiva, amígdalas hipertróficas con exudado…"
+            },
             porLinea = true,
         )
         if (dental) {
@@ -654,16 +660,19 @@ private fun basesConChips(variante: String): Map<String, List<FraseFrecuenteApp>
     "estetica" -> FRASES_BASE_ESTETICA
     "capilar" -> FRASES_BASE_CAPILAR
     "podologia" -> FRASES_BASE_PODOLOGIA
+    // Reumatología y traumatología (07/12/2026): la variante la manda el servidor.
+    "reuma" -> FRASES_BASE_REUMA
+    "trauma" -> FRASES_BASE_TRAUMA
     else -> null
 }
 
 private fun basePropia(variante: String, campo: String): List<FraseFrecuenteApp> = basesConChips(variante)?.get(campo).orEmpty()
 
 /** Especialidades de UN órgano (VARIANTES_ACOTADAS de la web): lo general de medicina no les sirve. */
-internal val VARIANTES_ACOTADAS = setOf("oftalmo", "otorrino", "nutri", "fisio", "estetica", "capilar", "podologia")
+internal val VARIANTES_ACOTADAS = setOf("oftalmo", "otorrino", "reuma", "trauma", "nutri", "fisio", "estetica", "capilar", "podologia")
 
 /** Las variantes que la app toma de `flags.variante` (no tienen bandera propia en el ViewModel). */
-internal val VARIANTES_DEL_SERVIDOR = setOf("fisio", "estetica", "capilar", "podologia")
+internal val VARIANTES_DEL_SERVIDOR = setOf("fisio", "estetica", "capilar", "podologia", "reuma", "trauma")
 
 /** Todos los textos base de una variante para un campo (los que la app muestra y los que solo conoce). */
 private fun textosBase(variante: String, campo: String): List<String> =
@@ -671,7 +680,7 @@ private fun textosBase(variante: String, campo: String): List<String> =
 
 /** Las variantes de FRASES_BASE de la web. */
 private val TODAS_LAS_VARIANTES = listOf("medicina", "odonto", "psiq", "psico", "gineco", "derma", "oftalmo", "otorrino", "pediatria", "nutri",
-    "fisio", "estetica", "capilar", "podologia")
+    "fisio", "estetica", "capilar", "podologia", "reuma", "trauma")
 
 /**
  * frasesAjenas de la web: las frases base de OTRAS variantes para ese campo

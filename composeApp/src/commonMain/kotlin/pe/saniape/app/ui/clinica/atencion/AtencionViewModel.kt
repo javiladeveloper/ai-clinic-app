@@ -118,6 +118,12 @@ class AtencionViewModel(
      * consulta es la médica de siempre: con vitales, sin examen estructurado.
      */
     var otorrino by mutableStateOf(false); private set
+    /**
+     * REUMATOLOGÍA / TRAUMATOLOGÍA (07/12/2026): las decide el servidor (`flags.variante`,
+     * lib/atencion-app-servidor.ts). Cambian frases, CIE-10 frecuentes y exámenes.
+     */
+    var reuma by mutableStateOf(false); private set
+    var trauma by mutableStateOf(false); private set
     /** Definiciones de las escalas (PHQ-9, GAD-7…). null = cargando o no disponibles. */
     var instrumentos by mutableStateOf<List<InstrumentoPsico>?>(null); private set
     /** Pidiendo las definiciones (la pantalla muestra "Cargando…", no un error). */
@@ -190,6 +196,8 @@ class AtencionViewModel(
                     gineco = variantes.gineco
                     oftalmo = variantes.oftalmo
                     otorrino = variantes.otorrino
+                    reuma = d.flags.variante == "reuma"
+                    trauma = d.flags.variante == "trauma"
                     borrador = borradorDesde(d, miTerapeutaId, psiq, oftalmo = variantes.oftalmo && !d.flags.esProcedimiento)
                     if (psiq && instrumentos == null) cargarInstrumentos()
                     if (psiq && certificadoDisponible != true) {

@@ -145,6 +145,7 @@ val FRECUENTES_DERMATOLOGIA: List<Pair<String, String>> = listOf(
  */
 fun frecuentesCie10Locales(
     dental: Boolean, psiq: Boolean, derma: Boolean, oftalmo: Boolean = false, otorrino: Boolean = false, nutri: Boolean = false,
+    reuma: Boolean = false, trauma: Boolean = false,
 ): List<DiagnosticoCie>? = when {
     dental || psiq -> null
     derma -> FRECUENTES_DERMATOLOGIA.map { (c, d) -> DiagnosticoCie(codigo = c, descripcion = d) }
@@ -152,6 +153,9 @@ fun frecuentesCie10Locales(
     oftalmo -> FRECUENTES_OFTALMOLOGIA.map { (c, d) -> DiagnosticoCie(codigo = c, descripcion = d) }
     // Otorrinolaringología (2026-11-03): FRECUENTES_OTORRINO, también en la app.
     otorrino -> FRECUENTES_OTORRINO.map { (c, d) -> DiagnosticoCie(codigo = c, descripcion = d) }
+    // Reumatología y traumatología (07/12/2026): el servidor manda los de medicina (faringitis…).
+    reuma -> pe.saniape.app.ui.clinica.atencion.FRECUENTES_REUMATOLOGIA.map { (c, d) -> DiagnosticoCie(codigo = c, descripcion = d) }
+    trauma -> pe.saniape.app.ui.clinica.atencion.FRECUENTES_TRAUMATOLOGIA.map { (c, d) -> DiagnosticoCie(codigo = c, descripcion = d) }
     // Nutrición (2026-11-28): FRECUENTES_NUTRICION (obesidad, desnutrición, diabetes, dislipidemia…).
     nutri -> pe.saniape.app.ui.clinica.atencion.FRECUENTES_NUTRICION.map { (c, d) -> DiagnosticoCie(codigo = c, descripcion = d) }
     else -> null
@@ -166,6 +170,7 @@ fun frecuentesCie10Locales(
 fun ejemploCie10(
     dental: Boolean = false, gineco: Boolean = false, psiq: Boolean = false, derma: Boolean = false,
     oftalmo: Boolean = false, otorrino: Boolean = false, nutri: Boolean = false,
+    reuma: Boolean = false, trauma: Boolean = false,
 ): Pair<String, String> = when {
     dental -> "K02.1" to "caries de la dentina"
     gineco -> "N76.0" to "vaginitis aguda"
@@ -173,6 +178,8 @@ fun ejemploCie10(
     derma -> "L70.0" to "acné vulgar"
     oftalmo -> "H52.4" to "presbicia"
     otorrino -> "H61.2" to "cerumen impactado"
+    reuma -> "M06.9" to "artritis reumatoide"
+    trauma -> "S93.4" to "esguince del tobillo"
     nutri -> "E66.9" to "obesidad"
     else -> "J06.9" to "faringitis aguda"
 }

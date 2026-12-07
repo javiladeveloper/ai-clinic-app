@@ -47,8 +47,8 @@ object RecordatorioPlantilla {
         }
 
     /** Cuántos mensajes puede recibir un paciente por cita (Meta cobra cada uno). */
-    fun mensajesPorCita(vispera: Boolean, manana: Boolean, previo: Boolean): Int =
-        listOf(vispera, manana, previo).count { it }
+    fun mensajesPorCita(vispera: Boolean, manana: Boolean, previo: Boolean, alAgendar: Boolean = false): Int =
+        listOf(vispera, manana, previo, alAgendar).count { it }
 
     /** El estado en Meta, en palabras de la clínica. */
     fun estadoLegible(estado: String?): String = when (estado) {

@@ -35,6 +35,8 @@ class RecordatorioPlantillaTest {
     fun mensajesPorCitaYEtiquetas() {
         assertEquals(2, RecordatorioPlantilla.mensajesPorCita(vispera = false, manana = true, previo = true))
         assertEquals(3, RecordatorioPlantilla.mensajesPorCita(vispera = true, manana = true, previo = true))
+        // Aviso al agendar (07/12/2026): cuenta como uno más.
+        assertEquals(4, RecordatorioPlantilla.mensajesPorCita(vispera = true, manana = true, previo = true, alAgendar = true))
         assertEquals("6:00 p. m.", RecordatorioPlantilla.etiquetaVispera(18))
         assertEquals("1 hora antes", RecordatorioPlantilla.etiquetaAntes(1))
         assertEquals("⏳ En revisión de Meta", RecordatorioPlantilla.estadoLegible("revision"))

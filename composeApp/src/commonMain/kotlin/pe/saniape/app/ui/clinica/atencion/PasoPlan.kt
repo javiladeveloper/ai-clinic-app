@@ -241,6 +241,9 @@ private fun BloqueExamenes(vm: AtencionViewModel, d: DatosConsultaApp, soloLectu
         vm.oftalmo -> pe.saniape.app.data.staff.EXAMENES_FRECUENTES_OFTALMOLOGIA
         // Otorrinolaringología (2026-11-03): audición, vía aérea alta y vértigo.
         vm.otorrino -> pe.saniape.app.data.staff.EXAMENES_FRECUENTES_OTORRINO
+        // Reumatología y traumatología (07/12/2026, PlanAtencion.tsx).
+        vm.reuma -> EXAMENES_FRECUENTES_REUMATOLOGIA
+        vm.trauma -> EXAMENES_FRECUENTES_TRAUMATOLOGIA
         else -> EXAMENES_FRECUENTES_MEDICINA
     }
 

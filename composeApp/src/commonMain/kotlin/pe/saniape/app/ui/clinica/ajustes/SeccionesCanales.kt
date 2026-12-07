@@ -367,6 +367,8 @@ internal fun SeccionNotificaciones(d: JsonObject, onVolver: () -> Unit, onCambio
     var manana by remember { mutableStateOf(horario?.bn("manana") ?: true) }
     var previo by remember { mutableStateOf(horario?.bn("previo") ?: true) }
     var horasAntes by remember { mutableStateOf((horario?.i("horasAntes") ?: 2).toString()) }
+    // Aviso al agendar (07/12/2026, lib/aviso-agendada.ts de la web). Apagado si falta.
+    var alAgendar by remember { mutableStateOf(horario?.bn("alAgendar") ?: false) }
     var plantilla by remember { mutableStateOf(cfg.t("plantillaRecordatorioSede")) }
     var guardando by remember { mutableStateOf(false) }
     val multiSede = d.b("multiSede")
@@ -383,14 +385,19 @@ internal fun SeccionNotificaciones(d: JsonObject, onVolver: () -> Unit, onCambio
         }
         if (activo) {
             Tarjeta("¿Cuándo salen?") {
+                FilaInterruptor(
+                    "Al agendar la cita",
+                    "Cuando tu equipo agenda, el paciente recibe la fecha y la hora a los pocos minutos. No sale en las que agenda Sani ni en las que reserva el propio paciente.",
+                    alAgendar,
+                ) { alAgendar = it }
                 FilaInterruptor("El día anterior", null, vispera) { vispera = it }
                 if (vispera) ChipsEleccion(RecordatorioPlantilla.HORAS_VISPERA.map { it.toString() to "a las ${RecordatorioPlantilla.etiquetaVispera(it)}" }, horaVispera) { horaVispera = it }
                 FilaInterruptor("La mañana de la cita", null, manana) { manana = it }
                 ChipsEleccion(horas, hora) { hora = it }
                 FilaInterruptor("Antes de la cita", null, previo) { previo = it }
                 if (previo) ChipsEleccion(RecordatorioPlantilla.HORAS_ANTES.map { it.toString() to RecordatorioPlantilla.etiquetaAntes(it) }, horasAntes) { horasAntes = it }
-                val n = RecordatorioPlantilla.mensajesPorCita(vispera, manana, previo)
-                Ayuda("Hasta $n mensaje${if (n == 1) "" else "s"} por cita. Meta cobra cada uno a tu cuenta de WhatsApp (unos US$ 0.02); si el paciente te escribió en las últimas 24 horas, sale como mensaje normal y no se cobra. Si dos quedan muy juntos sale uno solo. Antes de la hora de la mañana no sale ninguno del día.")
+                val n = RecordatorioPlantilla.mensajesPorCita(vispera, manana, previo, alAgendar)
+                Ayuda("Hasta $n mensaje${if (n == 1) "" else "s"} por cita. Meta cobra cada uno a tu cuenta de WhatsApp (unos US$ 0.02); si el paciente te escribió en las últimas 24 horas, sale como mensaje normal y no se cobra. Si dos quedan muy juntos sale uno solo. Antes de la hora de la mañana no sale ninguno del día." + if (alAgendar) " Si el aviso al agendar salió hoy, el del día anterior no se repite." else "")
             }
             PlantillaRecordatorioApp(
                 clinica = d.o("clinica")?.t("nombre")?.ifBlank { null } ?: "tu clínica",
@@ -410,6 +417,7 @@ internal fun SeccionNotificaciones(d: JsonObject, onVolver: () -> Unit, onCambio
                         put("activo", activo); put("hora", hora)
                         put("vispera", vispera); put("horaVispera", horaVispera.toIntOrNull() ?: 18)
                         put("manana", manana); put("previo", previo); put("horasAntes", horasAntes.toIntOrNull() ?: 2)
+                        put("alAgendar", alAgendar)
                         if (multiSede) put("plantillaSede", plantilla.trim())
                     })
                 }
