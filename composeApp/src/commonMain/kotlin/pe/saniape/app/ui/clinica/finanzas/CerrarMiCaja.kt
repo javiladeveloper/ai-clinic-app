@@ -60,7 +60,8 @@ fun PantallaCerrarMiCaja(ctx: ContextoStaff, onCerrar: () -> Unit) {
                 return@Column
             }
             Box(Modifier.weight(1f)) {
-                TabCierre(puedeAjustar = ctx.puede("finanzas"), soloHoy = true, sinDetalle = !ctx.puede("finanzas"))
+                TabCierre(puedeAjustar = ctx.puede("finanzas"), soloHoy = true, sinDetalle = !ctx.puede("finanzas"),
+                    puedeVale = ctx.puede("finanzas") || ctx.puede("pagos"))
             }
         }
     }

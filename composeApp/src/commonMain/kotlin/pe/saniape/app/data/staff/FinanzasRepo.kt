@@ -349,6 +349,24 @@ object FinanzasRepo {
             sedeActual()?.let { put("sede", it) }
         })
 
+    /**
+     * 🧾 Vales al personal de los últimos 90 días (los activos, con lo pendiente).
+     * null = no se pudo leer o sin permiso (la sección no muestra la lista).
+     */
+    suspend fun vales(): List<Vale>? {
+        val r = llamar { tk ->
+            http.get("${Supabase.SITE_URL}/api/staff/vales") { header("Authorization", "Bearer $tk") }
+        }
+        return if (r.ok) Vales.parsear(r.cuerpo) else null
+    }
+
+    /** Anota un vale: sale hoy de la caja de la sede activa como gasto «Vales al personal». */
+    suspend fun registrarVale(terapeutaId: String, monto: Double, motivo: String, metodo: String): RespuestaFinanzas =
+        post("/api/staff/vales", buildJsonObject {
+            put("terapeutaId", terapeutaId); put("monto", monto); put("motivo", motivo.trim()); put("metodo", metodo)
+            sedeActual()?.let { put("sedeId", it) }
+        })
+
     /** La meta del día de HOY (todo el equipo ve el avance). null = no se pudo leer. */
     suspend fun metaDelDia(): EstadoMetaDia? {
         val r = llamar { tk ->

@@ -77,6 +77,8 @@ internal fun TabCierre(
     sinDetalle: Boolean = false,
     /** 💸 Caja solo del mes en curso: no se eligen días de meses anteriores. */
     limitadaAlMes: Boolean = false,
+    /** 🧾 Anotar vales al personal: quien cobra o ve las finanzas (el servidor lo vuelve a validar). */
+    puedeVale: Boolean = false,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -297,6 +299,13 @@ internal fun TabCierre(
                         }
                         Spacer(Modifier.height(4.dp))
                     }
+                    // 🧾 Vales al personal (INHALA 08/12): ya son gastos del día (bajan el
+                    // esperado); se anotan solo hoy y con la caja abierta.
+                    if (d.cerrable) SeccionVales(
+                        fecha = fecha, sedeId = sede.filtro?.sedeId, moneda = moneda,
+                        puedeAnotar = puedeVale && fecha == hoy && d.cierre == null && d.cierrePosterior == null,
+                        recarga = recarga, onAnotado = { recarga++ },
+                    )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("💵 Efectivo esperado en caja", color = c.texto, fontSize = 13.sp)
