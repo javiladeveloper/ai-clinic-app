@@ -1746,6 +1746,29 @@ object PacientesRepo {
         true
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
 
+    /**
+     * 🏷️ Etiquetar en lote (INHALA 07/12/2026, gemelo de components/pacientes/EtiquetarLote):
+     * RPC etiquetar_pacientes — agrega (o quita) sin pisar lo que cada ficha ya tiene; la RLS
+     * decide qué fichas se tocan. De a 1 000 ids. Devuelve (cuántas fichas cambiaron, si
+     * terminó bien); si falla a mitad, lo hecho queda hecho y se dice cuántas iban.
+     */
+    suspend fun etiquetarLote(ids: List<String>, etiqueta: String, quitar: Boolean): Pair<Int, Boolean> {
+        var cambiados = 0
+        for (tanda in ids.chunked(1000)) {
+            val ok = try {
+                val r = Supabase.client.postgrest.rpc("etiquetar_pacientes", kotlinx.serialization.json.buildJsonObject {
+                    put("p_ids", kotlinx.serialization.json.JsonArray(tanda.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                    put("p_etiqueta", kotlinx.serialization.json.JsonPrimitive(etiqueta))
+                    put("p_quitar", kotlinx.serialization.json.JsonPrimitive(quitar))
+                }).decodeAs<kotlinx.serialization.json.JsonElement>()
+                cambiados += (r as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 0
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+            if (!ok) return cambiados to false
+        }
+        return cambiados to true
+    }
+
     /** Las etiquetas que ya usa la clínica (para sugerir y no partir un grupo en dos). */
     suspend fun etiquetasClinica(): List<String> = runCatching {
         Supabase.client.postgrest.rpc("etiquetas_de_pacientes").decodeList<JsonObject>().mapNotNull { it.str("etiqueta") }
@@ -1776,6 +1799,28 @@ object PacientesRepo {
      * tratamiento ACTIVO con sesiones y exactamente [completadas] hechas (el «3/10» de la
      * barrita). Por páginas de 1000. null = no se pudo leer.
      */
+    /**
+     * Los tratamientos ACTIVOS con sesiones (paciente, sesiones completadas): de
+     * acá salen las opciones del filtro «¿en qué sesión van?». Paginado (la base
+     * corta en 1 000). null = no se pudo leer.
+     */
+    suspend fun sesionesEnCurso(): List<Pair<String?, Int?>>? = try {
+        val filas = mutableListOf<Pair<String?, Int?>>()
+        var desde = 0L
+        while (desde < 20_000) {
+            val lote = Supabase.client.postgrest["tratamientos"]
+                .select(Columns.list("paciente_id, sesiones_completadas")) {
+                    filter { eq("estado", "Activo"); gt("total_sesiones", 0) }
+                    order("id", Order.ASCENDING)
+                    range(desde, desde + 999)
+                }.decodeList<JsonObject>()
+            lote.mapTo(filas) { it.str("paciente_id") to it.str("sesiones_completadas")?.toDoubleOrNull()?.toInt() }
+            if (lote.size < 1000) break
+            desde += 1000
+        }
+        filas
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+
     suspend fun idsPorSesion(completadas: Int): Set<String>? = try {
         val ids = mutableSetOf<String>()
         var desde = 0L
@@ -2165,6 +2210,24 @@ object PacientesRepo {
     /** Como [darDeAlta], con el motivo del rechazo (p. ej. ALTA_CON_DEUDA) para mostrarlo. */
     suspend fun darDeAltaDetalle(tratamientoId: String): pe.saniape.app.data.offline.ResultadoEscritura =
         postStaffDetalle("/api/staff/tratamiento/alta", buildJsonObject { put("tratamientoId", tratamientoId) })
+
+    /**
+     * ¿El tratamiento sigue un PROTOCOLO de controles (el suyo o el del servicio)? Con
+     * protocolo, el alta se da en la ficha (gemelo de `darAltaDesdeAgenda` de la web).
+     * null si no se pudo leer: quien llama va a la ficha, el camino seguro.
+     */
+    suspend fun tieneProtocoloControles(tratamientoId: String): Boolean? = try {
+        val o = Supabase.client.postgrest["tratamientos"]
+            .select(Columns.raw("control_protocolo, procedimiento:procedimientos(controles_dias)")) {
+                filter { eq("id", tratamientoId) }
+            }.decodeList<JsonObject>().firstOrNull()
+        if (o == null) null
+        else {
+            val propio = o["control_protocolo"] as? JsonArray
+            val delServicio = (o["procedimiento"] as? JsonObject)?.get("controles_dias") as? JsonArray
+            (propio ?: delServicio).isNullOrEmpty().not()
+        }
+    } catch (_: Exception) { null }
 
     private fun mapear(o: JsonObject): PacienteStaff {
         val trats = (o["tratamientos"] as? JsonArray ?: emptyList()).mapNotNull { rel ->

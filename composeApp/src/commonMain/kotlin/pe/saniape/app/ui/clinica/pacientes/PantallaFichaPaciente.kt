@@ -868,6 +868,15 @@ private fun PantallaFichaPacienteContenido(
     crearCita?.let { prefill ->
         pe.saniape.app.ui.clinica.PantallaCrearCita(
             ctx = ctx, fechaInicial = prefill.fecha, prefill = prefill,
+            // Guardada ya atendida («ya ocurrió» / «✓ Se atendió ahora»): la próxima, como al completar.
+            onAtencionCerrada = { citaId ->
+                if (ctx.puede("agendar") || ctx.puede("sesiones")) scope.launch {
+                    val r = pe.saniape.app.data.staff.ProximaCitaRepo.proponer(citaId = citaId) ?: return@launch
+                    val p = r.propuesta?.takeIf { r.puedeAgendar } ?: return@launch
+                    val tr = paciente.tratamientos.firstOrNull { it.id == (p.cita.tratamientoId ?: prefill.tratamientoId) }
+                    ofrecerAgendarProxima = OfertaProximaFicha(tr = tr, propuesta = p)
+                }
+            },
             onListo = { crearCita = null; recargar() },
             onCancelar = { crearCita = null },
         )
@@ -2653,8 +2662,8 @@ private fun PantallaFichaPacienteContenido(
                     pacienteId = paciente.id, pacienteNombre = paciente.nombre,
                     fecha = p.fecha, hora = p.hora,
                     terapeutaId = p.terapeutaId,
-                    especialidadId = op.tr.especialidadId ?: p.cita.especialidadId,
-                    tratamientoId = op.tr.id,
+                    especialidadId = op.tr?.especialidadId ?: p.cita.especialidadId,
+                    tratamientoId = op.tr?.id ?: p.cita.tratamientoId,
                 )
             },
             onCerrar = { ofrecerAgendarProxima = null },
@@ -2704,7 +2713,8 @@ private val PESTANAS_SIN_HISTORIA = setOf("atenciones", "presupuestos", "compras
 
 /** «📅 Agendar próxima» pendiente de confirmar: el tratamiento y la propuesta del servidor. */
 private data class OfertaProximaFicha(
-    val tr: TratamientoPaciente,
+    /** null: tratamiento recién creado que la ficha aún no recargó (se usa el de la propuesta). */
+    val tr: TratamientoPaciente?,
     val propuesta: pe.saniape.app.data.staff.PropuestaProxima,
 )
 

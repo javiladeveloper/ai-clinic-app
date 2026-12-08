@@ -106,6 +106,11 @@ class PacientesViewModel(private val ctx: ContextoStaff) : ViewModel() {
 
     // ── «¿En qué sesión van?» (07/12/2026, como la web): solo en clínicas que usan sesiones ──
     var filtroSesion by mutableStateOf<Int?>(null); private set
+    /** Las sesiones en las que HAY alguien (null = leyendo / no se pudo: se ofrece la lista fija). */
+    var sesionesEnCurso by mutableStateOf<List<Pair<String?, Int?>>?>(null); private set
+    val opcionesSesion: List<Pair<Int, String>> get() = sesionesEnCurso
+        ?.let { pe.saniape.app.data.staff.opcionesFiltroSesionEnCurso(it, filtroSesion) }
+        ?: pe.saniape.app.data.staff.opcionesFiltroSesion()
     var idsSesion by mutableStateOf<Set<String>?>(null); private set
     fun cambiarFiltroSesion(v: Int?) {
         filtroSesion = v
@@ -133,6 +138,30 @@ class PacientesViewModel(private val ctx: ContextoStaff) : ViewModel() {
     private fun cargarOpcionesFiltro() {
         viewModelScope.launch { especialidades = runCatching { PacientesRepo.especialidadesClinicaRecientes() }.getOrDefault(emptyList()) }
         if (puedeFiltrarDiagnostico) viewModelScope.launch { diagnosticos = PacientesRepo.diagnosticosClinica(null) }
+        if (ctx.usaSesiones) viewModelScope.launch { sesionesEnCurso = PacientesRepo.sesionesEnCurso() }
+    }
+
+    // ── 🏷️ Etiquetar en lote (INHALA 07/12/2026, como la web): marcar fichas y ponerles
+    // (o quitarles) una etiqueta sin entrar a cada una, o a todos los del filtro ──
+    /** Quien gestiona pacientes (el mismo permiso que editar la ficha). */
+    val puedeEtiquetar: Boolean get() = ctx.puede("pacientes")
+    var marcando by mutableStateOf(false); private set
+    var seleccion by mutableStateOf<Set<String>>(emptySet()); private set
+    fun empezarAMarcar() { marcando = true }
+    fun dejarDeMarcar() { marcando = false; seleccion = emptySet() }
+    fun alternarMarca(id: String) { seleccion = if (id in seleccion) seleccion - id else seleccion + id }
+    /** «Marcar los N de este filtro»: los que se ven con la búsqueda y los filtros puestos. */
+    fun marcarFiltrados() { seleccion = filtrados.map { it.id }.toSet() }
+
+    /** Tras etiquetar en lote: la lista se pone al día sin recargar (la base ya lo guardó). */
+    fun etiquetaAplicada(ids: Set<String>, etiqueta: String, quitar: Boolean) {
+        val conocidas = etiquetasDisponibles
+        pacientes = pacientes.map { p ->
+            if (p.id !in ids) p
+            else p.copy(etiquetas = if (quitar) pe.saniape.app.data.staff.quitarEtiqueta(p.etiquetas, etiqueta)
+                else pe.saniape.app.data.staff.agregarEtiqueta(p.etiquetas, etiqueta, conocidas))
+        }
+        dejarDeMarcar()
     }
 
     /** Un paciente cambió sus etiquetas en la ficha: se refleja en la lista sin recargarla. */

@@ -35,6 +35,27 @@ fun agregarEtiqueta(actuales: List<String>, nueva: String, conocidas: List<Strin
 
 fun quitarEtiqueta(actuales: List<String>, etiqueta: String): List<String> = actuales.filterNot { mismaEtiqueta(it, etiqueta) }
 
+/**
+ * Etiquetar en lote (INHALA 07/12/2026, gemelo de etiquetaParaLote de la web): lo escrito →
+ * la etiqueta a poner. Si la clínica ya usa una igual («paquete MIX» = «Paquete mix»), se usa
+ * ESA escritura para no partir el grupo. null = no hay nada escrito.
+ */
+fun etiquetaParaLote(texto: String, conocidas: List<String> = emptyList()): String? {
+    val n = normalizarEtiqueta(texto) ?: return null
+    return conocidas.firstOrNull { mismaEtiqueta(it, n) } ?: n
+}
+
+/** Lo que se dice al terminar de etiquetar en lote (mismos textos que la web). */
+fun mensajeEtiquetarLote(quitar: Boolean, etiqueta: String, cambiados: Int, total: Int): String {
+    val gente = { n: Int -> if (n == 1) "paciente" else "pacientes" }
+    return if (!quitar) {
+        if (cambiados == 0) "Todos ya tenían «$etiqueta»"
+        else "«$etiqueta» agregada a $cambiados ${gente(cambiados)}" + (if (total - cambiados > 0) " (${total - cambiados} ya la tenían)" else "")
+    } else {
+        if (cambiados == 0) "Ninguno tenía «$etiqueta»" else "«$etiqueta» quitada a $cambiados ${gente(cambiados)}"
+    }
+}
+
 fun tieneEtiqueta(etiquetas: List<String>, etiqueta: String): Boolean = etiquetas.any { mismaEtiqueta(it, etiqueta) }
 
 /** Las etiquetas de la lista cargada, sin repetir (la primera escritura gana), en orden alfabético. */

@@ -272,6 +272,11 @@ fun PantallaAgenda(
     // 💉 «Mapa de aplicación» del ⋯: la ficha en la pestaña 💉 con el mapa de ESA cita.
     var fichaAplicacionesCita by remember { mutableStateOf<String?>(null) }
     var cargandoFicha by remember { mutableStateOf(false) }
+    // «✓ Dar de alta» aquí mismo (INHALA 07/12/2026, gemelo de la web): la cita a confirmar,
+    // el rechazo del servidor (p. ej. saldo por cobrar) y si se está enviando.
+    var altaAgenda by remember { mutableStateOf<CitaStaff?>(null) }
+    var altaAgendaRechazo by remember { mutableStateOf<pe.saniape.app.data.offline.RechazoServidor?>(null) }
+    var dandoAltaAgenda by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val acciones = pe.saniape.app.ui.recordarAcciones()
     // "📝 Dar…" de una tarjeta consultando si ya tiene receta (un doble toque no abre dos).
@@ -444,6 +449,27 @@ fun PantallaAgenda(
             }
             fichaAccionTratamiento = pe.saniape.app.data.staff.AperturaAccionTratamiento(tid, accion)
             fichaPaciente = pac
+        }
+    }
+    /**
+     * «✓ Dar de alta» desde la agenda (07/12/2026, gemelo de `darAltaDesdeAgenda` de la
+     * web): «solo debe cambiar el estado de alta y listo». Confirma y da el alta por
+     * /api/staff/tratamiento/alta (con saldo por cobrar NO hay alta: lo dice y ofrece
+     * cobrar en la ficha). Un servicio con PROTOCOLO de controles sigue yendo a la ficha.
+     */
+    fun darAltaDesdeAgenda(cita: CitaStaff) {
+        val tid = cita.tratamientoId ?: return
+        if (cita.pacienteId == null || cargandoFicha || dandoAltaAgenda) return
+        cargandoFicha = true
+        scope.launch {
+            val protocolo = PacientesRepo.tieneProtocoloControles(tid)
+            cargandoFicha = false
+            if (protocolo != false) {
+                abrirFichaAccionTratamiento(cita, pe.saniape.app.data.staff.AccionTratamientoFicha.ALTA)
+                return@launch
+            }
+            altaAgendaRechazo = null
+            altaAgenda = cita
         }
     }
     /** 💉 Estética: a la ficha en la pestaña 💉 con el mapa de ESA cita (gemelo de `rutaFichaAplicaciones`). */
@@ -682,6 +708,8 @@ fun PantallaAgenda(
                 esperaAgendando = null
                 vm.citaGuardadaEn(fecha)
             },
+            // Guardada ya atendida: «📅 Agendar próxima», como tras «✓ Completar».
+            onAtencionCerrada = { id -> vm.ofrecerProximaPorId(id) },
             onListo = { creandoCita = false; prefillEval = null; vm.refrescar() },
             onCancelar = { creandoCita = false; prefillEval = null; derivacionPendiente = null; esperaAgendando = null },
         )
@@ -859,7 +887,7 @@ fun PantallaAgenda(
                     AccionTarjeta.PonerPrecio -> ponerPrecioCita = cita
                     AccionTarjeta.AbonarPaquete -> abonarPaqueteCita = cita
                     AccionTarjeta.Ampliar -> abrirFichaAccionTratamiento(cita, pe.saniape.app.data.staff.AccionTratamientoFicha.AMPLIAR)
-                    AccionTarjeta.DarAlta -> abrirFichaAccionTratamiento(cita, pe.saniape.app.data.staff.AccionTratamientoFicha.ALTA)
+                    AccionTarjeta.DarAlta -> darAltaDesdeAgenda(cita)
                     AccionTarjeta.Pedido -> vm.pedidosPorCita[cita.id]?.firstOrNull()?.let { abrirPedido(it) }
                         ?: run { pedidoEditar = cita to null }
                     // 📝 Ya tiene receta → verla/imprimirla; si no → darla, prellenada.
@@ -1953,6 +1981,64 @@ fun PantallaAgenda(
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { vm.cerrarDeudaAlLlegar() }) {
                     Text(if (via == pe.saniape.app.data.staff.CobroAlLlegar.NINGUNO) "Entendido" else "Después", color = c.textoSuave)
+                }
+            },
+            containerColor = c.superficie,
+        )
+    }
+    altaAgenda?.let { cita ->
+        val rechazo = altaAgendaRechazo
+        val conDeuda = rechazo?.codigo != null
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (!dandoAltaAgenda) altaAgenda = null },
+            title = {
+                Text(
+                    if (rechazo != null) "No se pudo dar de alta"
+                    else "¿Dar de alta${cita.pacienteNombre?.let { " a $it" } ?: ""}?",
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    rechazo?.error?.ifBlank { null } ?: if (rechazo != null) "No se pudo dar de alta."
+                    else "Se cierra el tratamiento. El historial se conserva.",
+                    color = if (rechazo != null) c.error else c.textoSuave, fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                if (conDeuda) {
+                    // Con saldo: a la ficha, que muestra cuánto falta y deja registrar el pago.
+                    androidx.compose.material3.TextButton(onClick = {
+                        altaAgenda = null
+                        abrirFichaAccionTratamiento(cita, pe.saniape.app.data.staff.AccionTratamientoFicha.ALTA)
+                    }) { Text("💵 Cobrar", color = c.teal, fontWeight = FontWeight.Bold) }
+                } else if (rechazo == null) {
+                    androidx.compose.material3.TextButton(
+                        enabled = !dandoAltaAgenda,
+                        onClick = {
+                            val tid = cita.tratamientoId ?: return@TextButton
+                            dandoAltaAgenda = true
+                            scope.launch {
+                                val r = PacientesRepo.darDeAltaDetalle(tid)
+                                dandoAltaAgenda = false
+                                if (r.registrada) {
+                                    altaAgenda = null
+                                    if (!r.encolada) pe.saniape.app.ui.Toaster.exito(
+                                        cita.pacienteNombre?.let { "$it: tratamiento dado de alta" } ?: "Tratamiento dado de alta"
+                                    )
+                                    vm.refrescar()
+                                } else {
+                                    altaAgendaRechazo = r.rechazo
+                                        ?: pe.saniape.app.data.offline.RechazoServidor("No se pudo dar de alta")
+                                }
+                            }
+                        },
+                    ) { Text(if (dandoAltaAgenda) "Dando de alta…" else "Dar de alta", color = c.teal, fontWeight = FontWeight.Bold) }
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(enabled = !dandoAltaAgenda, onClick = { altaAgenda = null }) {
+                    Text(if (rechazo != null) "Cerrar" else "Cancelar", color = c.textoSuave)
                 }
             },
             containerColor = c.superficie,

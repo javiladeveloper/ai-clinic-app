@@ -1492,6 +1492,17 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
         ) ofrecerControl = cita
     }
 
+    /**
+     * La próxima para una cita cerrada FUERA del modal de cierre (guardada «ya ocurrió» /
+     * «✓ Se atendió ahora»), por id: gemelo de `ofrecerSiguientePorId` de la web.
+     */
+    fun ofrecerProximaPorId(citaId: String) {
+        viewModelScope.launch {
+            val cita = runCatching { AgendaRepo.citaPorId(citaId) }.getOrNull() ?: return@launch
+            ofrecerProximaDe(cita.copy(estado = "Completada"))
+        }
+    }
+
     /** La atención de estética recién cerrada cuyo tratamiento terminó: se ofrece agendar el control. */
     var ofrecerControl by mutableStateOf<CitaStaff?>(null); private set
     fun cerrarOfertaControl() { ofrecerControl = null }

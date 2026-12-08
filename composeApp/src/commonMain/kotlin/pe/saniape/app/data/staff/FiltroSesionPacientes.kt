@@ -14,6 +14,25 @@ fun opcionesFiltroSesion(hasta: Int = 20): List<Pair<Int, String>> {
     return listOf(0 to "Aún sin sesiones") + (1..tope).map { it to "Van en la sesión $it" }
 }
 
+/**
+ * Opciones SOLO con las sesiones en las que hay alguien, con cuántos pacientes
+ * (INHALA 07/12/2026: «en sesión 10 no hay ninguno pero el filtro está… esto
+ * quita tiempo»; gemelo de opcionesFiltroSesion de la web). [filas] = los
+ * tratamientos ACTIVOS con sesiones: (paciente_id, sesiones_completadas). Se
+ * cuentan PACIENTES distintos por número. El [seleccionado] se conserva aunque
+ * ya no tenga a nadie (si no, el filtro puesto no aparecería en la lista).
+ */
+fun opcionesFiltroSesionEnCurso(filas: List<Pair<String?, Int?>>, seleccionado: Int? = null): List<Pair<Int, String>> {
+    val porNumero = mutableMapOf<Int, MutableSet<String>>()
+    for ((paciente, completadas) in filas) {
+        val n = completadas ?: 0
+        if (paciente == null || n < 0 || n > MAX_SESION_FILTRO) continue
+        porNumero.getOrPut(n) { mutableSetOf() }.add(paciente)
+    }
+    if (seleccionado != null && seleccionado !in porNumero) porNumero[seleccionado] = mutableSetOf()
+    return porNumero.entries.sortedBy { it.key }.map { (n, ps) -> n to "${etiquetaFiltroSesion(n)} (${ps.size})" }
+}
+
 /** El texto del chip con el filtro puesto. */
 fun etiquetaFiltroSesion(n: Int?): String = when (n) {
     null -> "Sesión"

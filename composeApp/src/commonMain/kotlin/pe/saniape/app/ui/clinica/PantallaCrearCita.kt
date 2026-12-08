@@ -147,6 +147,13 @@ fun PantallaCrearCita(
      * agenda la usa para ofrecer "Ver día" cuando se agendó en otro día.
      */
     onGuardada: (fecha: String) -> Unit = {},
+    /**
+     * La cita se guardó YA ATENDIDA («Esta cita ya ocurrió» / «✓ Se atendió ahora»):
+     * quien llama ofrece «📅 Agendar próxima», como tras «✓ Completar» (INHALA 07/12/2026:
+     * el paquete de 4 se creó con la 1.ª ya hecha y no salió la propuesta de la 2.ª).
+     * Se llama antes de [onListo].
+     */
+    onAtencionCerrada: (citaId: String) -> Unit = {},
 ) {
     val moneda = pe.saniape.app.ui.monedaUI()
     val c = Sania.colors
@@ -971,15 +978,19 @@ fun PantallaCrearCita(
                 val cerrada = !r.encolada && citaId != null && runCatching {
                     AgendaRepo.completarDetalle(citaId, observaciones = atendida.ifBlank { null }).registrada
                 }.getOrDefault(false)
-                if (cerrada) pe.saniape.app.ui.Toaster.exito("Tratamiento creado y atención registrada")
-                else pe.saniape.app.ui.Toaster.error("Tratamiento y cita creados, pero la atención no quedó cerrada. Complétala con «✓ Completar» en la agenda.")
+                if (cerrada) {
+                    pe.saniape.app.ui.Toaster.exito("Tratamiento creado y atención registrada")
+                    onAtencionCerrada(citaId!!)
+                } else pe.saniape.app.ui.Toaster.error("Tratamiento y cita creados, pero la atención no quedó cerrada. Complétala con «✓ Completar» en la agenda.")
             } else if (completarYa) {
                 val citaId = (r.cuerpo?.get("citaId") as? kotlinx.serialization.json.JsonPrimitive)?.content
                 val cerrada = !r.encolada && citaId != null && runCatching {
                     AgendaRepo.completarDetalle(citaId).registrada
                 }.getOrDefault(false)
-                if (cerrada) pe.saniape.app.ui.Toaster.exito("Cita registrada como atendida")
-                else if (!r.encolada) pe.saniape.app.ui.Toaster.error("La cita quedó guardada, pero no como atendida. Complétala con «✓ Completar» en la agenda.")
+                if (cerrada) {
+                    pe.saniape.app.ui.Toaster.exito("Cita registrada como atendida")
+                    onAtencionCerrada(citaId!!)
+                } else if (!r.encolada) pe.saniape.app.ui.Toaster.error("La cita quedó guardada, pero no como atendida. Complétala con «✓ Completar» en la agenda.")
             } else if (!r.encolada) pe.saniape.app.ui.Toaster.exito(textoExito)
             // Google Meet: la cita YA está guardada; si Google falla, la agenda
             // ofrece "Reintentar Meet" o pegar el enlace (gemelo de crearMeetDeCita).

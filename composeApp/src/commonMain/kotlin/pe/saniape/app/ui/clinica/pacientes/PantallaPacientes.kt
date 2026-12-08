@@ -73,6 +73,8 @@ fun PantallaPacientes(
     var qrAdmisionAbierto by remember { mutableStateOf(false) }
     // 🏷️ / 🩺 / Diagnóstico: qué lista de opciones está abierta.
     var filtroAbierto by remember { mutableStateOf<String?>(null) }
+    // 🏷️ Etiquetar en lote: el diálogo con los marcados.
+    var etiquetarAbierto by remember { mutableStateOf(false) }
 
     // Venimos de la ficha: releer lo necesario (nada / ese paciente / la lista entera).
     // Sin vuelta (se llegó desde otra pestaña), solo si la lista ya no es fresca.
@@ -146,13 +148,17 @@ fun PantallaPacientes(
                     ChipFiltro(pe.saniape.app.data.staff.ETIQUETA_SIN_ALTA, vm.filtroEstado == sinAlta) {
                         vm.cambiarFiltroEstado(if (vm.filtroEstado == sinAlta) null else sinAlta)
                     }
+                    // 🏷️ Etiquetar varios sin entrar a cada ficha (INHALA 07/12, como la web).
+                    if (vm.puedeEtiquetar && vm.pacientes.isNotEmpty())
+                        ChipFiltro("🏷️ Etiquetar varios", vm.marcando) { if (vm.marcando) vm.dejarDeMarcar() else vm.empezarAMarcar() }
                 }
                 // 🏷️ Etiqueta · 🩺 Especialidad · Diagnóstico (FISIOSALUD 25/11/2026, como la web).
                 val etiquetas = vm.etiquetasDisponibles
                 val conEsp = vm.especialidades.size > 1
                 val conDx = vm.puedeFiltrarDiagnostico && vm.diagnosticos.isNotEmpty()
                 // «¿En qué sesión van?» (07/12/2026, como la web): solo si la clínica usa sesiones.
-                val conSesion = ctx.usaSesiones
+                // Solo si hay alguien en curso (o el filtro ya está puesto), como la web.
+                val conSesion = ctx.usaSesiones && vm.opcionesSesion.isNotEmpty()
                 if (etiquetas.isNotEmpty() || conEsp || conDx || conSesion || vm.hayFiltrosExtra) {
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -186,6 +192,15 @@ fun PantallaPacientes(
                     )
                 }
             }
+
+            if (vm.marcando) BarraEtiquetarLote(
+                marcados = vm.seleccion.size, enFiltro = vm.filtrados.size,
+                terminoPacientes = ctx.terminologiaPaciente.pacientes,
+                onMarcarFiltro = { vm.marcarFiltrados() },
+                onEtiquetar = { etiquetarAbierto = true },
+                onSalir = { vm.dejarDeMarcar() },
+                modifier = Modifier.padding(horizontal = Sania.dim.lg).padding(bottom = Sania.dim.sm),
+            )
 
             // Pull-to-refresh: deslizar hacia abajo recarga la lista.
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -273,7 +288,9 @@ fun PantallaPacientes(
                         val primera = vm.filtrados.firstOrNull()?.id == p.id
                         Box(Modifier.animateItem().padding(horizontal = Sania.dim.lg, vertical = Sania.dim.sm / 2)
                             .then(if (primera) Modifier.tourAncla("pacientes.fila") else Modifier)) {
-                            TarjetaPaciente(p, verContacto = vm.verContacto) { onAbrirFicha(p) }
+                            // Marcando: tocar marca o desmarca (no abre la ficha).
+                            if (vm.marcando) TarjetaPaciente(p, verContacto = vm.verContacto, marcado = p.id in vm.seleccion) { vm.alternarMarca(p.id) }
+                            else TarjetaPaciente(p, verContacto = vm.verContacto) { onAbrirFicha(p) }
                         }
                     }
                 }
@@ -290,8 +307,20 @@ fun PantallaPacientes(
         "diagnostico" -> DialogoOpcionesFiltro("📋 Diagnóstico", vm.diagnosticos.map { it.clave to "${textoDiagnostico(it)} (${it.pacientes})" },
             vm.filtroDiagnostico, onElegir = { vm.cambiarFiltroDiagnostico(it); filtroAbierto = null }, onCerrar = { filtroAbierto = null })
         "sesion" -> DialogoOpcionesFiltro("🔢 ¿En qué sesión van?",
-            pe.saniape.app.data.staff.opcionesFiltroSesion().map { (n, t) -> n.toString() to t }, vm.filtroSesion?.toString(),
+            vm.opcionesSesion.map { (n, t) -> n.toString() to t }, vm.filtroSesion?.toString(),
             onElegir = { vm.cambiarFiltroSesion(it?.toIntOrNull()); filtroAbierto = null }, onCerrar = { filtroAbierto = null })
+    }
+
+    if (etiquetarAbierto && vm.seleccion.isNotEmpty()) {
+        DialogoEtiquetarLote(
+            ids = vm.seleccion,
+            onCerrar = { etiquetarAbierto = false },
+            onListo = { etiqueta, quitar, completo ->
+                etiquetarAbierto = false
+                if (completo) vm.etiquetaAplicada(vm.seleccion, etiqueta, quitar)
+                else { vm.dejarDeMarcar(); vm.cargar(trasCambio = true) }
+            },
+        )
     }
 
     if (qrAdmisionAbierto) {
@@ -330,7 +359,12 @@ internal fun BadgeEjemplo(modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TarjetaPaciente(p: PacienteStaff, verContacto: Boolean, onClick: () -> Unit) {
+private fun TarjetaPaciente(
+    p: PacienteStaff, verContacto: Boolean,
+    /** null = no se está marcando; si no, la casilla de «🏷️ Etiquetar varios». */
+    marcado: Boolean? = null,
+    onClick: () -> Unit,
+) {
     val c = Sania.colors
     val flagColor = when (p.flag) {
         "rojo" -> c.error
@@ -348,8 +382,18 @@ private fun TarjetaPaciente(p: PacienteStaff, verContacto: Boolean, onClick: () 
             .tocable { onClick() }.padding(Sania.dim.tarjeta),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Semáforo (flag)
-        Box(Modifier.size(10.dp).clip(CircleShape).background(flagColor))
+        if (marcado != null) {
+            // Casilla de etiquetar en lote, en el lugar del semáforo.
+            Box(
+                Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                    .background(if (marcado) c.navy else c.superficie)
+                    .border(2.dp, if (marcado) c.navy else c.borde, RoundedCornerShape(6.dp)),
+                contentAlignment = Alignment.Center,
+            ) { if (marcado) Text("✓", color = c.sobreNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        } else {
+            // Semáforo (flag)
+            Box(Modifier.size(10.dp).clip(CircleShape).background(flagColor))
+        }
         Spacer(Modifier.width(Sania.dim.md))
 
         Column(Modifier.weight(1f)) {
@@ -441,16 +485,16 @@ private fun textoDiagnostico(d: pe.saniape.app.data.staff.OpcionDiagnostico): St
 
 /** Chip de una etiqueta del paciente (mismo color en la lista y en la ficha). */
 @Composable
-internal fun ChipEtiqueta(texto: String, onQuitar: (() -> Unit)? = null, icono: Boolean = false) {
+internal fun ChipEtiqueta(texto: String, onQuitar: (() -> Unit)? = null, icono: Boolean = false, onElegir: (() -> Unit)? = null) {
     val col = androidx.compose.ui.graphics.Color(pe.saniape.app.data.staff.colorEtiqueta(texto))
     Row(
         Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp)).background(col.copy(alpha = 0.10f))
             .border(1.dp, col.copy(alpha = 0.35f), RoundedCornerShape(Sania.shape.pill.dp))
-            .then(if (onQuitar != null) Modifier.clickable { onQuitar() } else Modifier)
-            .padding(horizontal = if (onQuitar != null) 10.dp else 7.dp, vertical = if (onQuitar != null) 6.dp else 2.dp),
+            .then(if (onQuitar != null) Modifier.clickable { onQuitar() } else if (onElegir != null) Modifier.clickable { onElegir() } else Modifier)
+            .padding(horizontal = if (onQuitar != null || onElegir != null) 10.dp else 7.dp, vertical = if (onQuitar != null || onElegir != null) 6.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text((if (icono) "🏷️ " else "") + texto, color = col, fontSize = if (onQuitar != null || icono) 12.sp else 10.sp, fontWeight = FontWeight.Bold)
+        Text((if (icono) "🏷️ " else "") + texto, color = col, fontSize = if (onQuitar != null || onElegir != null || icono) 12.sp else 10.sp, fontWeight = FontWeight.Bold)
         if (onQuitar != null) Text("  ✕", color = col, fontSize = 11.sp)
     }
 }
