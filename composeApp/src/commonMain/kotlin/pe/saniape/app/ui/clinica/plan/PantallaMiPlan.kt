@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,6 +119,9 @@ fun PantallaMiPlan(ctx: ContextoStaff, onSalir: () -> Unit) {
                             }
                         }
                     }
+                    // 💳 La tarjeta registrada y 🧾 los comprobantes de Sania (OMER 08/12/2026).
+                    // También en iOS: es lo que la clínica YA pagó, no un llamado a comprar.
+                    item { SeccionCobroSania(permiteCambiar = permiteEnlacesDePago, onCambiar = irWeb) }
                     // iOS (guideline 3.1.1 / 3.1.3(c)): solo lectura de lo que la clínica YA tiene.
                     // Sin catálogo de planes con precios, sin "gestionar en la web" y sin enlaces a
                     // pagar adicionales: en el App Store eso cuenta como llamado a comprar fuera de la app.
@@ -376,4 +380,87 @@ private fun TarjetaAddon(a: AddonCatalogo, d: DatosPlan, onVerWeb: () -> Unit) {
             )
         }
     }
+}
+
+/**
+ * 💳 Método de pago + 🧾 «Tus comprobantes de Sania» (gemelo de MetodoPago y
+ * ComprobantesSania de la web). Cada parte se esconde si no hay nada que mostrar
+ * (sin tarjeta, o sin comprobantes: la RLS solo se los deja ver al Admin).
+ */
+@Composable
+private fun SeccionCobroSania(permiteCambiar: Boolean, onCambiar: () -> Unit) {
+    val c = Sania.colors
+    val acciones = recordarAcciones()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var tarjeta by remember { mutableStateOf<pe.saniape.app.data.staff.TarjetaPlan?>(null) }
+    var comprobantes by remember { mutableStateOf<List<pe.saniape.app.data.staff.ComprobanteSania>?>(null) }
+    var abriendo by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        tarjeta = pe.saniape.app.data.staff.ComprobantesSaniaRepo.tarjeta()
+        comprobantes = pe.saniape.app.data.staff.ComprobantesSaniaRepo.listar()
+    }
+    val CS = pe.saniape.app.data.staff.ComprobantesSania
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        tarjeta?.let { t ->
+            Tarjeta("Método de pago") {
+                Text("💳 Tarjeta registrada: ${CS.textoTarjeta(t)}", color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    (if (t.suscripcion) "Se cobra sola cada mes" else "Cobro mensual") +
+                        (t.proximoCobro?.let { " · próximo cobro: ${fechaDMA(it)}" } ?: "") + ".",
+                    color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+                )
+                if (permiteCambiar) {
+                    Text(
+                        "Cambiar tarjeta en la web ↗", color = c.navy, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(Sania.shape.sm.dp)).clickable { onCambiar() }.padding(vertical = 4.dp),
+                    )
+                }
+            }
+        }
+        val lista = comprobantes
+        if (!lista.isNullOrEmpty()) {
+            Tarjeta("🧾 Tus comprobantes de Sania") {
+                Text("Boletas y facturas electrónicas por los pagos de tu plan y servicios.", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+                lista.forEach { f ->
+                    val ok = CS.valido(f)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${CS.nombreTipo(f.tipo)} ${f.numero.orEmpty()}".trim(), color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("${fechaDMA(f.fecha)} · ${f.concepto}", color = c.textoSuave, fontSize = 11.sp, maxLines = 2)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text((if (f.tipo == "07") "−" else "") + "S/ " + formatoSoles(f.importe), color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                CS.etiquetaEstado(f), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                color = if (ok) c.ok else c.textoSuave,
+                            )
+                        }
+                        if (ok && f.tienePdf) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                if (abriendo == f.id) "…" else "📄 PDF", color = c.navy, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).clickable(enabled = abriendo == null) {
+                                    abriendo = f.id
+                                    scope.launch {
+                                        pe.saniape.app.data.staff.ComprobantesSaniaRepo.pdf(f.id)
+                                            .onSuccess { acciones.abrirPdf("${f.numero ?: "comprobante"}.pdf", it) }
+                                            .onFailure { pe.saniape.app.ui.Toaster.error(it.message ?: "No se pudo obtener el PDF.") }
+                                        abriendo = null
+                                    }
+                                }.padding(horizontal = 6.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 299 → «299.00»; 1250.5 → «1,250.50». */
+private fun formatoSoles(n: Double): String {
+    val cent = kotlin.math.round(n * 100).toLong()
+    val entero = (cent / 100).toString().reversed().chunked(3).joinToString(",").reversed()
+    return "$entero.${(cent % 100).toString().padStart(2, '0')}"
 }
