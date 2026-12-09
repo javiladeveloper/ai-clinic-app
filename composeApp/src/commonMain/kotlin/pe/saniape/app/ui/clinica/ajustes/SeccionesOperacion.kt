@@ -814,6 +814,10 @@ internal fun SeccionComercial(d: JsonObject, onVolver: () -> Unit, onCambio: () 
     var razon by remember { mutableStateOf(cfg.t("razonSocial")) }
     var ruc by remember { mutableStateOf(cfg.t("ruc")) }
     var direccion by remember { mutableStateOf(cfg.t("direccion")) }
+    // RUC peruano completo → razón social (y dirección si está vacía) de SUNAT.
+    // Solo cuando se tipea: al abrir no se pisa lo guardado.
+    var rucTocado by remember { mutableStateOf(false) }
+    var avisoRuc by remember { mutableStateOf<Pair<String, androidx.compose.ui.graphics.Color>?>(null) }
     // País, moneda y zona horaria de la clínica (clinicas.*): las cambia SOLO el
     // Admin con PATCH /api/staff/clinica/regional (el servidor las protege).
     // Tocar un chip NO guarda: se elige, "Guardar país, moneda y zona" y una
@@ -895,10 +899,34 @@ internal fun SeccionComercial(d: JsonObject, onVolver: () -> Unit, onCambio: () 
         )
     }
 
+    val colores = Sania.colors
+    LaunchedEffect(ruc) {
+        if (!rucTocado) return@LaunchedEffect
+        val r = pe.saniape.app.data.staff.RucSunat.paraConsultar(ruc, paisGuardado)
+        if (r == null) { avisoRuc = null; return@LaunchedEffect }
+        if (!pe.saniape.app.data.staff.RucSunat.valido(r)) {
+            avisoRuc = "El RUC no es válido. Revisa los dígitos." to colores.error; return@LaunchedEffect
+        }
+        avisoRuc = "Buscando en SUNAT…" to colores.textoSuave
+        avisoRuc = when (val resp = pe.saniape.app.data.staff.FacturacionSunatRepo.ruc(r)) {
+            is pe.saniape.app.data.staff.RespuestaSunat.Ok -> {
+                val ficha = resp.dato
+                if (ficha.razonSocial.isNotBlank()) razon = ficha.razonSocial
+                if (direccion.isBlank() && ficha.direccion.isNotBlank()) direccion = ficha.direccion
+                if (pe.saniape.app.data.staff.RucSunat.conAlerta(ficha))
+                    "⚠️ SUNAT: ${listOfNotNull(ficha.estado, ficha.condicion).filter { it.isNotBlank() }.joinToString(" · ")} — revisa el RUC antes de facturar" to colores.pend
+                else "✓ Razón social traída de SUNAT" to colores.ok
+            }
+            // No existe o SUNAT no respondió: se dice y se llena a mano.
+            is pe.saniape.app.data.staff.RespuestaSunat.Error -> resp.mensaje to colores.pend
+        }
+    }
+
     SubPantalla("Perfil comercial", onVolver) {
         Tarjeta {
             Campo("Razón social", razon, { razon = it }, max = 200)
-            Campo("RUC / NIT / Tax ID", ruc, { ruc = it }, placeholder = "Ej. 20123456789", teclado = KeyboardType.Number, max = 30)
+            Campo("RUC / NIT / Tax ID", ruc, { rucTocado = true; ruc = it }, placeholder = "Ej. 20123456789", teclado = KeyboardType.Number, max = 30)
+            avisoRuc?.let { (texto, color) -> Text(texto, color = color, fontSize = 12.sp) }
             Campo("Dirección física", direccion, { direccion = it }, placeholder = "Av. Principal 123, Ciudad", max = 300)
         }
         Boton(if (guardando) "Guardando…" else "Guardar perfil comercial", habilitado = !guardando) {
