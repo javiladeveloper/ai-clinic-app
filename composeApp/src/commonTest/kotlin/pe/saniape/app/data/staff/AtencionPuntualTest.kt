@@ -104,7 +104,7 @@ class AtencionPuntualTest {
             ),
             catalogo, servicios,
         )
-        assertEquals(listOf(PendienteDeAntes("36", "resina", "Resina")), r)
+        assertEquals(listOf(PendienteDeAntes("36", "resina", "Resina", filaId = "h36caries")), r)
     }
 
     @Test
@@ -191,5 +191,135 @@ class AtencionPuntualTest {
         assertEquals(100.0, precioPiezaPlan(plan("Unidades", unit = 100.0)))
         assertEquals(150.0, precioPiezaPlan(plan("Unidades", acordado = 300.0, n = 2.0)))
         assertEquals(0.0, precioPiezaPlan(plan("Paquete")))
+    }
+
+    // ── «↻ Continúa», «Vuelve en N días», opciones y lo que sigue (09/12/2026) ──
+
+    @Test
+    fun continuaMandaAbonoYDiasDeVuelta() {
+        val o = AtencionPuntualRepo.cuerpoRegistrar(
+            "c1",
+            listOf(
+                ItemPuntual("45", "endo", 350.0, continua = true, abonoHoy = 100.0, vuelveEnDias = 7),
+                ItemPuntual("36", "endo", 0.0, filaId = "f1", continua = true, abonoHoy = 50.0),
+                ItemPuntual("16", "corona-zirconio", 900.0, sustituyeFilaId = "f9"),
+                ItemPuntual("11", "resina", 90.0),
+            ),
+            null, "", true, "k",
+        )
+        val items = o["items"] as JsonArray
+        val nueva = items[0].jsonObject
+        assertEquals("true", nueva["continua"]!!.jsonPrimitive.content)
+        assertEquals("100.0", nueva["abonoHoy"]!!.jsonPrimitive.content)
+        assertEquals("7", nueva["vuelveEnDias"]!!.jsonPrimitive.content)
+        // Pieza de un plan: lo de hoy es su precio; no viaja «abonoHoy».
+        val dePlan = items[1].jsonObject
+        assertEquals("true", dePlan["continua"]!!.jsonPrimitive.content)
+        assertFalse(dePlan.containsKey("abonoHoy"))
+        assertFalse(dePlan.containsKey("vuelveEnDias"))
+        assertEquals("f9", items[2].jsonObject["sustituyeFilaId"]!!.jsonPrimitive.content)
+        // Lo de siempre no lleva nada nuevo.
+        val normal = items[3].jsonObject
+        assertFalse(normal.containsKey("continua"))
+        assertFalse(normal.containsKey("vuelveEnDias"))
+        assertFalse(normal.containsKey("sustituyeFilaId"))
+    }
+
+    @Test
+    fun leeLoQueSigueYLoQueContinua() {
+        val o = Json.parseToJsonElement(
+            """{"ok":true,"resumen":"Endodoncia (45, continúa)","total":100,"consulta":0,"yaCobrado":40,
+               "enCurso":[{"diente":"45","nombre":"Endodoncia"}],
+               "siguientes":[{"citaId":"c9","nombre":"Endodoncia — pieza 45","fecha":"2026-12-16","hora":"10:00:00","confirmada":false,"continua":true}],
+               "tratamientos":[]}""",
+        ).jsonObject
+        val r = AtencionPuntualRepo.parsearResultado(o)
+        assertEquals(listOf(PendientePuntual("45", "Endodoncia")), r.enCurso)
+        assertEquals(1, r.siguientes.size)
+        assertEquals("c9", r.siguientes[0].citaId)
+        assertEquals("2026-12-16", r.siguientes[0].fecha)
+        assertEquals(true, r.siguientes[0].continua)
+        assertEquals(false, r.siguientes[0].confirmada)
+        assertEquals(40.0, r.yaCobrado)
+        assertEquals(true, r.soloContinua)
+        // Una respuesta vieja (sin esos campos) no rompe.
+        val viejo = AtencionPuntualRepo.parsearResultado(Json.parseToJsonElement("""{"resumen":"Resina (11)","total":90,"consulta":0}""").jsonObject)
+        assertEquals(0, viejo.siguientes.size)
+        assertEquals(false, viejo.soloContinua)
+        assertEquals(0.0, viejo.yaCobrado)
+    }
+
+    private fun servicio(id: String, nombre: String, precio: Double, de: String? = null) =
+        ProcedimientoRef(id, nombre, precio, null, null, true, emptyList(), varianteDe = de)
+
+    @Test
+    fun opcionesDeUnServicioGenerico() {
+        val servicios = listOf(
+            servicio("corona", "Corona", 0.0),
+            servicio("c-porc", "Corona de porcelana", 650.0, "corona"),
+            servicio("c-zirc", "Corona de zirconio", 900.0, "corona"),
+            servicio("resina", "Resina", 90.0),
+        )
+        assertEquals(listOf("c-porc", "c-zirc"), opcionesDe("corona", servicios).map { it.id })
+        // Desde una opción se ven las hermanas (y se vuelve al genérico).
+        assertEquals(listOf("c-porc", "c-zirc"), opcionesDe("c-zirc", servicios).map { it.id })
+        assertEquals("corona", genericoDe("c-zirc", servicios))
+        assertEquals("resina", genericoDe("resina", servicios))
+        assertEquals(0, opcionesDe("resina", servicios).size)
+        // El genérico no tiene precio hasta elegir; la opción y lo demás, sí.
+        assertEquals(true, precioPorDefinir("corona", servicios))
+        assertEquals(false, precioPorDefinir("c-zirc", servicios))
+        assertEquals(false, precioPorDefinir("resina", servicios))
+    }
+
+    @Test
+    fun laNotaDeLaCitaDiceQueContinua() {
+        val trat = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        val nota = "↻ Endodoncia — pieza 45. Continúa el servicio; confirmar hora con el paciente. [continua:$trat]"
+        val c = continuaEnNota(nota)!!
+        assertEquals(trat, c.tratamientoId)
+        assertEquals("Endodoncia — pieza 45", c.rotulo)
+        assertEquals("↻ Endodoncia — pieza 45 (continúa)", rotuloNotaCita(nota))
+        assertNull(continuaEnNota("Viene a: corona"))
+        assertNull(pasoDeSecuenciaEnNota("Viene a: corona"))
+        assertEquals("Viene a: corona", rotuloNotaCita("Viene a: corona"))
+        assertEquals("Motivo: dolor de muela", rotuloNotaCita("dolor de muela"))
+    }
+
+    @Test
+    fun loDeHoyDeUnPlanNoPasaDeLoQueDebe() {
+        val h = listOf(DienteHallazgo(id = "f1", pacienteId = "pa", diente = "45", hallazgoId = "hx", estado = "Pendiente", tratamientoId = "t1"))
+        fun plan(pagado: Double, hechas: Int) = PlanAbierto(
+            "t1", "Activo", "Paquete", precioUnitario = 350.0, precioAcordado = 350.0, cantidadUnidades = 1.0,
+            precioPorSesion = null, procedimientoId = "endo", nombre = "Endodoncia", sesionesCompletadas = hechas, pagado = pagado,
+        )
+        val nuevo = piezasDePlan(h, listOf(plan(0.0, 0))).single()
+        assertEquals(350.0, nuevo.precio)
+        assertEquals(false, nuevo.enCurso)
+        // Ya abonó 100 en la primera visita: hoy se propone lo que falta, y la pieza está en curso.
+        val sigue = piezasDePlan(h, listOf(plan(100.0, 1))).single()
+        assertEquals(250.0, sigue.precio)
+        assertEquals(true, sigue.enCurso)
+        assertEquals("t1", sigue.tratamientoId)
+        assertEquals(0.0, piezasDePlan(h, listOf(plan(350.0, 1))).single().precio)
+    }
+
+    @Test
+    fun diasDeVueltaSoloEnterosRazonables() {
+        assertEquals(7, diasDeVuelta(" 7 "))
+        assertNull(diasDeVuelta(""))
+        assertNull(diasDeVuelta("0"))
+        assertNull(diasDeVuelta("400"))
+        assertNull(diasDeVuelta("abc"))
+    }
+
+    @Test
+    fun laCitaDentalDirectaSeAtiendeConAtender() {
+        assertEquals(true, esCitaDentalDirecta("Sesión", null, null, dental = true))
+        // Con tratamiento o sesión es una sesión de siempre; y nunca fuera de odontología.
+        assertEquals(false, esCitaDentalDirecta("Sesión", "t1", null, dental = true))
+        assertEquals(false, esCitaDentalDirecta("Sesión", null, "s1", dental = true))
+        assertEquals(false, esCitaDentalDirecta("Sesión", null, null, dental = false))
+        assertEquals(false, esCitaDentalDirecta("Evaluación", null, null, dental = true))
     }
 }

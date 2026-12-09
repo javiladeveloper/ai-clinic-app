@@ -177,7 +177,7 @@ object OdontogramaRepo {
 
     private suspend fun hallazgosRed(pacienteId: String): List<DienteHallazgo>? = try {
         Supabase.client.postgrest["dientes_hallazgos"]
-            .select(Columns.list("id, paciente_id, diente, hallazgo_id, superficies, estado, cita_id, tratamiento_id, notas, fecha, sesion_id, diente_hasta, created_at")) {
+            .select(Columns.list("id, paciente_id, diente, hallazgo_id, superficies, estado, cita_id, tratamiento_id, notas, fecha, sesion_id, diente_hasta, created_at, precio_sugerido, secuencia_sesion_id")) {
                 filter { eq("paciente_id", pacienteId) }
                 order("fecha", Order.DESCENDING)
             }
@@ -201,6 +201,8 @@ object OdontogramaRepo {
                     sesionId = o.str("sesion_id"),
                     dienteHasta = o.str("diente_hasta"),
                     createdAt = o.str("created_at"),
+                    precioSugerido = o.str("precio_sugerido")?.toDoubleOrNull(),
+                    secuenciaSesionId = o.str("secuencia_sesion_id"),
                 )
             }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
@@ -331,7 +333,7 @@ object OdontogramaRepo {
     suspend fun procedimientos(especialidadId: String? = null): List<ProcedimientoRef> = try {
         Supabase.client.postgrest["procedimientos"]
             .select(Columns.list(
-                "id, nombre, precio, precio_paquete, especialidad_id, modo_cobro, unidad_label, precio_unitario_sugerido, precio_por_caras, " +
+                "id, nombre, precio, precio_paquete, especialidad_id, modo_cobro, unidad_label, precio_unitario_sugerido, precio_por_caras, variante_de, " +
                     // El tarifario da cuántas sesiones tiene un servicio "por sesiones".
                     "tarifarios:tarifario_paquetes(id, cantidad_sesiones, precio_total)",
             )) {
@@ -366,6 +368,7 @@ object OdontogramaRepo {
                     precioPorCaras = (o["precio_por_caras"] as? JsonObject)?.let { m ->
                         m.entries.mapNotNull { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.let { k to it } }.toMap()
                     },
+                    varianteDe = o.str("variante_de"),
                 )
             }
     } catch (_: Exception) { emptyList() }

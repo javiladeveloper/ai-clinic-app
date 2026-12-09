@@ -357,6 +357,8 @@ data class ProcedimientoRef(
     /** «Sesiones programadas»: el servicio agenda solo de la 2.ª en adelante cada N días. */
     val sesionesAuto: Boolean = false,
     val sesionesIntervaloDias: Int? = null,
+    /** Es una OPCIÓN de otro servicio («Perno metálico» de «Perno»): se elige al atender (09/12/2026). */
+    val varianteDe: String? = null,
 )
 
 /** Un profesional con sus especialidades (para filtrar servicios). */

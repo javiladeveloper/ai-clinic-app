@@ -1439,13 +1439,17 @@ fun PantallaAgenda(
         // CITA: en una clínica con fisio y odontología, la evaluación de fisio
         // va directo al modal de siempre.
         // Sin 'historia_clinica' la evaluación dental no pasa por el odontograma: el modal de siempre.
-        if (verHc && vm.esDental(cita) && evalua && pac != null && revisada?.citaId != cita.id) {
+        // La cita dental de TRATAMIENTO sin tratamiento previo («cita directa»: el
+        // paso de una secuencia, la próxima visita de lo que continúa, o «viene a
+        // una corona»): también se atiende con «🦷 Atender», sin revisión de boca.
+        val dentalDirecta = pe.saniape.app.data.staff.esCitaDentalDirecta(cita.tipo, cita.tratamientoId, cita.sesionId, vm.esDental(cita))
+        if (verHc && vm.esDental(cita) && (evalua || dentalDirecta) && pac != null && revisada?.citaId != cita.id) {
             // «Atender» (vino por algo concreto) o «Revisar toda la boca»: dos
             // pestañas de la misma ventana; las dos escriben el mismo odontograma.
             // Abre en «Atender» (05/12/2026): ningún odontólogo pasaba de la
             // revisión completa la primera vez (como la web).
             var puntual by remember(cita.id) { mutableStateOf(true) }
-            if (puntual) {
+            if (puntual || dentalDirecta) {
                 pe.saniape.app.ui.clinica.odontologia.DialogoAtencionPuntual(
                     pacienteId = pac,
                     pacienteNombre = cita.pacienteNombre,
@@ -1453,11 +1457,12 @@ fun PantallaAgenda(
                     mapaDental = ctx.mapaDental,
                     terapeutaId = profesionalEvaluacion(cita),
                     atendio = nombreProfesional(cita, profesionalEvaluacion(cita)),
-                    motivo = null,
+                    // La nota de la cita directa dice a qué viene (y qué pieza entra elegida).
+                    motivo = cita.notas.takeIf { dentalDirecta },
                     costoConsulta = cita.costo?.takeIf { it > 0 && cita.pagadaAt == null },
                     tipoCita = cita.tipo,
                     puedeCobrar = ctx.puede("pagos"),
-                    onVolverARevision = { puntual = false },
+                    onVolverARevision = if (dentalDirecta) null else ({ puntual = false }),
                     // El servidor ya completó la cita: solo refrescar la agenda.
                     onRegistrada = { vm.refrescar() },
                     onCerrar = { completar = null; revisada = null },

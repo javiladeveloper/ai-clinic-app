@@ -50,6 +50,10 @@ data class DienteHallazgo(
     val dienteHasta: String? = null,
     /** Cuándo se registró (ISO con hora). `fecha` es solo el día. */
     val createdAt: String? = null,
+    /** Paso de una secuencia: el «precio en cadena» que se propone al atender (0 = incluido). */
+    val precioSugerido: Double? = null,
+    /** Paso de una secuencia: la sesión que lo dejó pendiente. */
+    val secuenciaSesionId: String? = null,
 )
 
 /**
