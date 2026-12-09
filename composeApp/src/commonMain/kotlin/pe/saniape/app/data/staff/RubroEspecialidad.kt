@@ -2,7 +2,7 @@ package pe.saniape.app.data.staff
 
 /** Gemelo de `PALABRAS_RUBRO` en lib/flujo.ts (el orden importa: gana el primero). */
 internal val PALABRAS_RUBRO: List<Pair<String, List<String>>> = listOf(
-    "odontologia" to listOf("odonto", "dental", "endodon", "ortodon", "periodon", "estomatolog"),
+    "odontologia" to listOf("odonto", "dental", "endodon", "ortodon", "periodon", "estomatolog", "implantolog", "maxilo", "cirugia bucal", "cirugia oral", "rehabilitacion oral"),
     "fisioterapia" to listOf("fisio", "rehabilit", "terapia f", "kinesi", "masoterap", "quiropra", "osteopat"),
     "ginecologia" to listOf("gineco", "obstet", "fertilidad"),
     "capilar" to listOf("capilar", "tricolog", "injerto"),
