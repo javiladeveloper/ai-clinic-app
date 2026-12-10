@@ -1,0 +1,12 @@
+Odontología: tratamientos que siguen en otra cita, vales y más.
+---
+• 🦷 Al atender, cada pieza se marca «Hoy», «↻ Continúa» u «Otra cita». Lo que continúa (una endodoncia en varias citas) cobra solo lo que abona hoy y puede dejar la próxima visita agendada sola con «Vuelve en N días».
+• ⛓️ Al terminar la atención ves «Lo que sigue ya quedó en la agenda» y confirmas la hora ahí mismo.
+• 👑 Servicios con opciones (perno, corona): eliges el material al atender y recién entonces entra su precio.
+• ↻ En el odontograma, la pieza con un servicio empezado lleva la marca «En curso».
+• 📅 Nueva cita dental sin tratamiento: se agenda como atención, con «¿A qué viene?». El tratamiento nace al atender.
+• 💵 Cierre de caja: vales al personal.
+• 🏷️ Pacientes: filtro «Van en la sesión N» y «Etiquetar varios».
+• ✓ Agenda: «Dar de alta» directo y «Agendar próxima» tras registrar una atención que ya ocurrió.
+• 💳 Mi plan: la tarjeta registrada y los comprobantes de Sania en PDF.
+• 🧾 Perfil comercial: al escribir el RUC se trae la razón social de SUNAT.
