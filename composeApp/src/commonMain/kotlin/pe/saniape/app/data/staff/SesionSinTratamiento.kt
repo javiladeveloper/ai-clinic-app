@@ -30,6 +30,12 @@ enum class AvisoSinTratamiento {
 
     /** Sin permiso de tratamientos: "pídeselo a su profesional o al Admin". */
     PEDIR_A_QUIEN_PUEDE,
+
+    /**
+     * Odontología (08/12/2026): al agendar nadie sabe qué se hará ni cuánto costará.
+     * Se agenda como ATENCIÓN y el tratamiento nace en «🦷 Atender».
+     */
+    ATENCION_DENTAL,
 }
 
 /**
@@ -45,9 +51,12 @@ fun avisoSinTratamiento(
     hayTratamientos: Boolean,
     tratamientoPrefijado: Boolean,
     puedeSesiones: Boolean,
+    /** La cita es de una especialidad dental (`citaEsDental`). */
+    dental: Boolean = false,
 ): AvisoSinTratamiento = when {
     tipo != "Sesión" || !pacienteElegido || !tratamientosCargados || hayTratamientos || tratamientoPrefijado ->
         AvisoSinTratamiento.NINGUNO
+    dental -> AvisoSinTratamiento.ATENCION_DENTAL
     puedeSesiones -> AvisoSinTratamiento.OFRECER_CREAR
     else -> AvisoSinTratamiento.PEDIR_A_QUIEN_PUEDE
 }
@@ -74,6 +83,8 @@ fun detalleSinTratamiento(aviso: AvisoSinTratamiento, entrada: String?, atencion
     AvisoSinTratamiento.PEDIR_A_QUIEN_PUEDE ->
         "Pídeselo a su profesional o al Admin: una sesión va siempre dentro de un tratamiento." +
             (entrada?.let { " Si viene por algo nuevo, agéndale una $it." } ?: "")
+    AvisoSinTratamiento.ATENCION_DENTAL ->
+        "El día de la cita, 🦷 Atender registra lo que se le haga (piezas y precio) y lo cobra. No hace falta armar el tratamiento ahora."
     AvisoSinTratamiento.NINGUNO -> ""
 }
 
@@ -82,8 +93,15 @@ fun mensajeFaltaTratamiento(aviso: AvisoSinTratamiento, termino: String): String
     AvisoSinTratamiento.OFRECER_CREAR -> "Crea el tratamiento del $termino para agendar la sesión."
     AvisoSinTratamiento.PEDIR_A_QUIEN_PUEDE ->
         "El $termino necesita un tratamiento: pídeselo a su profesional o al Admin."
+    // Odontología: se agenda sin tratamiento.
+    AvisoSinTratamiento.ATENCION_DENTAL -> null
     AvisoSinTratamiento.NINGUNO -> null
 }
+
+/** Las notas de la cita dental directa: «Viene a: resina» delante de lo que se escribió. Gemelo de la web. */
+fun notasConVieneA(vieneA: String, notas: String): String? =
+    listOf(vieneA.trim().takeIf { it.isNotEmpty() }?.let { "Viene a: $it" }, notas.trim().takeIf { it.isNotEmpty() })
+        .filterNotNull().joinToString(" · ").ifEmpty { null }
 
 /** Modo de cobro efectivo: el del servicio; si no fija uno válido, el de su especialidad. */
 fun modoCobroServicio(p: ProcedimientoRef): String =

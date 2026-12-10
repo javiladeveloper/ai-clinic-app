@@ -87,8 +87,8 @@ fun altaSoloConDocumento(tipo: String, soloSesion: Boolean, servicioDeUnaVez: Bo
  * Sesión el recién registrado no tiene tratamiento y es lo único que falta para
  * agendarle. `abrirTratamientoTrasAlta` de la web.
  */
-fun abrirTratamientoTrasAlta(tipo: String, puedeSesiones: Boolean, tratamientoPrefijado: Boolean): Boolean =
-    tipo == "Sesión" && puedeSesiones && !tratamientoPrefijado
+fun abrirTratamientoTrasAlta(tipo: String, puedeSesiones: Boolean, tratamientoPrefijado: Boolean, dental: Boolean = false): Boolean =
+    tipo == "Sesión" && puedeSesiones && !tratamientoPrefijado && !dental
 
 /**
  * ¿Se consulta el padrón SOLO, sin el toque de «🔍 Buscar»? (2026-10-24: «escribir

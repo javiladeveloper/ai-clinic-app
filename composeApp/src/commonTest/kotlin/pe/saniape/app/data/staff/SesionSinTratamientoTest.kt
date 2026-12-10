@@ -229,4 +229,28 @@ class SesionSinTratamientoTest {
         assertTrue(pedidoAmpliacion("1.5", "", 50.0, "PEN") is PedidoAmpliacion.Error)
         assertTrue(pedidoAmpliacion("1", "abc", 50.0, "PEN") is PedidoAmpliacion.Error)
     }
+
+    // Odontología (gemelo web 08/12/2026): la Sesión sin tratamiento se agenda como atención.
+    @Test
+    fun laCitaDentalSinTratamientoSeAgendaComoAtencion() {
+        fun aviso(dental: Boolean, hay: Boolean = false, puede: Boolean = false) = avisoSinTratamiento(
+            tipo = "Sesión", pacienteElegido = true, tratamientosCargados = true, hayTratamientos = hay,
+            tratamientoPrefijado = false, puedeSesiones = puede, dental = dental,
+        )
+        assertEquals(AvisoSinTratamiento.ATENCION_DENTAL, aviso(dental = true))
+        assertEquals(AvisoSinTratamiento.ATENCION_DENTAL, aviso(dental = true, puede = true))
+        // Con tratamiento activo es una sesión de siempre; fuera de odontología, nada cambia.
+        assertEquals(AvisoSinTratamiento.NINGUNO, aviso(dental = true, hay = true))
+        assertEquals(AvisoSinTratamiento.PEDIR_A_QUIEN_PUEDE, aviso(dental = false))
+        // Se puede guardar sin tratamiento.
+        assertEquals(null, mensajeFaltaTratamiento(AvisoSinTratamiento.ATENCION_DENTAL, "paciente"))
+    }
+
+    @Test
+    fun aQueVieneVaDelanteDeLasNotas() {
+        assertEquals("Viene a: resina · llega tarde", notasConVieneA(" resina ", "llega tarde"))
+        assertEquals("Viene a: resina", notasConVieneA("resina", " "))
+        assertEquals("llega tarde", notasConVieneA("", "llega tarde"))
+        assertEquals(null, notasConVieneA(" ", ""))
+    }
 }

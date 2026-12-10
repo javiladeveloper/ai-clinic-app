@@ -766,3 +766,20 @@ fun calcularCPO(
         o = categoria.values.count { it == 'o' },
     )
 }
+
+/** Una sesión de un plan, lo justo para saber si la pieza quedó «en curso». */
+data class SesionEnCurso(val id: String, val tratamientoId: String?, val estado: String?)
+
+/**
+ * PIEZAS «EN CURSO»: un servicio que «↻ Continúa» deja la pieza Pendiente en su
+ * plan. Está en curso cuando su plan tiene una visita hecha que no terminó
+ * ninguna pieza (esa visita fue «continúa»). Un plan de tres resinas con una
+ * hecha NO está en curso. Gemelo de `piezasEnCurso` (lib/odontograma.ts).
+ */
+fun piezasEnCurso(hallazgos: List<DienteHallazgo>, sesiones: List<SesionEnCurso>): Set<String> {
+    val conPieza = hallazgos.mapNotNull { it.sesionId }.toSet()
+    val planes = sesiones.filter { it.estado == "Completada" && it.tratamientoId != null && it.id !in conPieza }
+        .mapNotNull { it.tratamientoId }.toSet()
+    return hallazgos.filter { it.estado == "Pendiente" && it.tratamientoId != null && it.tratamientoId in planes }
+        .map { it.diente }.toSet()
+}

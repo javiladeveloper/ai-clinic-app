@@ -317,6 +317,10 @@ fun PantallaCrearCita(
     val soloSesion = pe.saniape.app.data.staff.entraSoloPorSesion(tiposVisibles.map { it.valor })
     // Una Sesión sin tratamiento (en CUALQUIER clínica): se dice, se ofrece crearlo
     // aquí (o a quién pedírselo) y no se guarda huérfana. Gemelo de la web.
+    // Odontología: la Sesión sin tratamiento se agenda como atención (nace en «🦷 Atender»).
+    // Por la especialidad de la cita o, sin ella, la del profesional (como la agenda).
+    val citaDental = pe.saniape.app.data.staff.citaEsDental(ctx.mapaDental, especialidad?.id, null, terapeuta?.especialidadIds)
+    var vieneA by remember { mutableStateOf("") }
     val avisoTratamiento = pe.saniape.app.data.staff.avisoSinTratamiento(
         tipo = tipo,
         pacienteElegido = paciente != null,
@@ -324,7 +328,9 @@ fun PantallaCrearCita(
         hayTratamientos = tratamientos.isNotEmpty(),
         tratamientoPrefijado = prefill?.tratamientoId != null,
         puedeSesiones = ctx.puede("sesiones"),
+        dental = citaDental,
     )
+    val atencionDental = avisoTratamiento == pe.saniape.app.data.staff.AvisoSinTratamiento.ATENCION_DENTAL
     // La otra puerta de la clínica (su Consulta/Evaluación), para sugerirla en el aviso.
     val entradaClinica = tiposVisibles.firstOrNull { it.valor != "Sesión" }?.let { it.etiqueta ?: flujoEfectivo.nombreTipo(it.valor) }
     // «＋ Ampliar tratamiento anterior» (SesionSinTratamiento.kt): el paciente no
@@ -953,7 +959,7 @@ fun PantallaCrearCita(
                         }
                         ?: costo.toDoubleOrNull() ?: 0.0,
                 duracion = duracion,
-                notas = notas.ifBlank { null },
+                notas = if (atencionDental) pe.saniape.app.data.staff.notasConVieneA(vieneA, notas) else notas.ifBlank { null },
                 especialidadId = espId,
                 diagnostico = if (tipo == "Evaluación") diagnostico.ifBlank { null } else null,
                 campaniaId = if (tipo != "Sesión") promoAplicada?.id else null,
@@ -1522,7 +1528,7 @@ fun PantallaCrearCita(
                             // Sesión: el recién registrado no tiene tratamiento y es lo único que
                             // falta → «Crear tratamiento y agendar cita» se abre solo (CitaUnPaso.kt).
                             if (como != AltaEnCita.REACTIVADO && pe.saniape.app.data.staff.abrirTratamientoTrasAlta(
-                                    tipoBuscador, ctx.puede("sesiones"), prefill?.tratamientoId != null)
+                                    tipoBuscador, ctx.puede("sesiones"), prefill?.tratamientoId != null, dental = citaDental)
                             ) crearTratamiento = true
                         },
                     )
@@ -1536,7 +1542,21 @@ fun PantallaCrearCita(
                 }
 
                 // Sesión con un paciente sin tratamiento: decirlo y ofrecer crearlo (o a quién pedírselo).
-                if (avisoTratamiento != pe.saniape.app.data.staff.AvisoSinTratamiento.NINGUNO) {
+                if (atencionDental) {
+                    Spacer(Modifier.height(Sania.dim.sm))
+                    val forma = RoundedCornerShape(Sania.shape.sm.dp)
+                    Column(Modifier.fillMaxWidth().clip(forma).background(c.fondo).border(1.dp, c.borde, forma).padding(12.dp)) {
+                        Text("🦷 Se agenda como atención", color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(pe.saniape.app.data.staff.detalleSinTratamiento(avisoTratamiento, null),
+                            color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                        Etiqueta("¿A qué viene? (opcional)")
+                        OutlinedTextField(
+                            value = vieneA, onValueChange = { vieneA = it.take(120) }, singleLine = true,
+                            placeholder = { Text("Ej. resina, extracción, limpieza", color = c.textoSuave) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else if (avisoTratamiento != pe.saniape.app.data.staff.AvisoSinTratamiento.NINGUNO) {
                     Spacer(Modifier.height(Sania.dim.sm))
                     val termino = ctx.terminologiaPaciente.paciente
                     val t = tratAmpliar

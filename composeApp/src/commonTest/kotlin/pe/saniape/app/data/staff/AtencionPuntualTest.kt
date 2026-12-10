@@ -322,4 +322,19 @@ class AtencionPuntualTest {
         assertEquals(false, esCitaDentalDirecta("Sesión", null, null, dental = false))
         assertEquals(false, esCitaDentalDirecta("Evaluación", null, null, dental = true))
     }
+
+    @Test
+    fun piezaEnCursoSoloSiLaVisitaNoTerminoNinguna() {
+        fun h(id: String, diente: String, estado: String, trat: String?, ses: String? = null) =
+            DienteHallazgo(id = id, pacienteId = "pa", diente = diente, hallazgoId = "hx", estado = estado, tratamientoId = trat, sesionId = ses)
+        // Endodoncia que continúa: su plan tiene una visita hecha que no cerró pieza.
+        val endo = listOf(h("a", "45", "Pendiente", "t1"))
+        assertEquals(setOf("45"), piezasEnCurso(endo, listOf(SesionEnCurso("s1", "t1", "Completada"))))
+        // Tres resinas con una hecha: la visita SÍ terminó una pieza → las otras no están en curso.
+        val resinas = listOf(h("a", "11", "Realizado", "t2", "s2"), h("b", "12", "Pendiente", "t2"))
+        assertEquals(emptySet(), piezasEnCurso(resinas, listOf(SesionEnCurso("s2", "t2", "Completada"))))
+        // Una sesión solo agendada no la pone en curso.
+        assertEquals(emptySet(), piezasEnCurso(endo, listOf(SesionEnCurso("s1", "t1", "Planificada"))))
+        assertEquals(emptySet(), piezasEnCurso(endo, emptyList()))
+    }
 }

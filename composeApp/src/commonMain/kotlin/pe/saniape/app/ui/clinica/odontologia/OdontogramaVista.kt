@@ -146,6 +146,14 @@ fun OdontogramaVista(
     var eligiendoPincel by remember { mutableStateOf(false) }
     var mostrarPaciente by remember { mutableStateOf(false) }
 
+    // Piezas «en curso»: su plan ya tuvo una visita que no terminó ninguna pieza.
+    // Se vuelve a pedir solo si cambian los planes con piezas pendientes o lo hecho.
+    var sesionesPlan by remember { mutableStateOf<List<pe.saniape.app.data.staff.SesionEnCurso>>(emptyList()) }
+    val idsPlanPend = remember(hallazgos) { hallazgos.filter { it.estado == "Pendiente" }.mapNotNull { it.tratamientoId }.distinct().sorted() }
+    val hechasConSesion = remember(hallazgos) { hallazgos.count { it.sesionId != null } }
+    LaunchedEffect(idsPlanPend, hechasConSesion) { sesionesPlan = OdontogramaRepo.sesionesDePlanes(idsPlanPend) }
+    val enCurso = remember(hallazgos, sesionesPlan) { pe.saniape.app.data.staff.piezasEnCurso(hallazgos, sesionesPlan) }
+
     suspend fun recargar() {
         // Si la red falla se conserva lo que se ve (no se "vacía" la boca).
         OdontogramaRepo.hallazgosONull(pacienteId)?.let { hallazgos = it }
@@ -271,12 +279,12 @@ fun OdontogramaVista(
 
         // ── La boca: arcada superior sobre la inferior ────────────────────
         Column(Modifier.tourAncla("odontograma")) {
-            Boca(cuadrantes = cuadrantes, porDiente = porDiente, catalogo = catalogo, onTocar = onTocar)
+            Boca(cuadrantes = cuadrantes, porDiente = porDiente, catalogo = catalogo, onTocar = onTocar, enCurso = enCurso)
         }
 
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Leyenda() }
+            Box(Modifier.weight(1f)) { Leyenda(hayEnCurso = enCurso.isNotEmpty()) }
             // Aviso chico mientras se guarda: el diagrama sigue a la vista y usable.
             AnimatedVisibility(visible = guardando > 0, enter = fadeIn(), exit = fadeOut()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -490,6 +498,8 @@ internal fun Boca(
     porDiente: Map<String, List<DienteHallazgo>>,
     catalogo: List<HallazgoDental>,
     onTocar: (String, String?) -> Unit,
+    /** Piezas con un servicio empezado que continúa en otra cita. */
+    enCurso: Set<String> = emptySet(),
 ) {
     val c = Sania.colors
     // Puente, brackets, diastema: qué piezas cubre cada uno (antes la app no los
@@ -507,15 +517,15 @@ internal fun Boca(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 EtiquetaArcada("Superior")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilaPiezas(cuadrantes[0], tam, porDiente, catalogo, onTocar, rangos)
+                    FilaPiezas(cuadrantes[0], tam, porDiente, catalogo, onTocar, rangos, enCurso)
                     LineaMedia(tam)
-                    FilaPiezas(cuadrantes[1], tam, porDiente, catalogo, onTocar, rangos)
+                    FilaPiezas(cuadrantes[1], tam, porDiente, catalogo, onTocar, rangos, enCurso)
                 }
                 PlanoOclusal()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilaPiezas(cuadrantes[2], tam, porDiente, catalogo, onTocar, rangos)
+                    FilaPiezas(cuadrantes[2], tam, porDiente, catalogo, onTocar, rangos, enCurso)
                     LineaMedia(tam)
-                    FilaPiezas(cuadrantes[3], tam, porDiente, catalogo, onTocar, rangos)
+                    FilaPiezas(cuadrantes[3], tam, porDiente, catalogo, onTocar, rangos, enCurso)
                 }
                 EtiquetaArcada("Inferior")
             }
@@ -563,13 +573,13 @@ internal fun Boca(
                         EtiquetaArcada("Superior")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (i == 1) LineaMedia(tam)
-                            FilaPiezas(sup, tam, porDiente, catalogo, onTocar, rangos)
+                            FilaPiezas(sup, tam, porDiente, catalogo, onTocar, rangos, enCurso)
                             if (i == 0) LineaMedia(tam)
                         }
                         PlanoOclusal()
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (i == 1) LineaMedia(tam)
-                            FilaPiezas(inf, tam, porDiente, catalogo, onTocar, rangos)
+                            FilaPiezas(inf, tam, porDiente, catalogo, onTocar, rangos, enCurso)
                             if (i == 0) LineaMedia(tam)
                         }
                         EtiquetaArcada("Inferior")
@@ -593,6 +603,7 @@ private fun FilaPiezas(
     catalogo: List<HallazgoDental>,
     onTocar: (String, String?) -> Unit,
     rangos: Map<String, List<MarcaRango>>,
+    enCurso: Set<String> = emptySet(),
 ) {
     piezas.forEach { d ->
         // Cada pieza recuerda su pintado: se recalcula SOLO si cambió lo de esa
@@ -600,7 +611,7 @@ private fun FilaPiezas(
         // Compose salta la pieza entera: marcar la 16 no redibuja las otras 31.
         val deLaPieza = porDiente[d].orEmpty()
         val pintado = remember(deLaPieza, catalogo) { pintarDiente(deLaPieza, catalogo) }
-        Pieza(d, tam, pintado, onTocar, rangos[d].orEmpty())
+        Pieza(d, tam, pintado, onTocar, rangos[d].orEmpty(), enCurso = d in enCurso)
     }
 }
 
@@ -643,6 +654,7 @@ private fun Pieza(
     pintado: PintadoDiente,
     onTocar: (String, String?) -> Unit,
     rangos: List<MarcaRango> = emptyList(),
+    enCurso: Boolean = false,
 ) {
     val c = Sania.colors
     Column(
@@ -665,11 +677,15 @@ private fun Pieza(
                 }
             },
         )
+        // En curso: el número va en una pastilla navy con «↻» — la pieza sigue
+        // pendiente, pero ya se empezó (como la web).
         Text(
-            diente,
-            color = c.texto, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            if (enCurso) "↻$diente" else diente,
+            color = if (enCurso) c.sobreNavy else c.texto, fontSize = if (enCurso) 10.sp else 11.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, softWrap = false,
             // Tocar el número abre el diente sin cara elegida (diente entero).
-            modifier = Modifier.clickable { onTocar(diente, null) }.padding(top = 2.dp, bottom = 2.dp),
+            modifier = Modifier.clickable { onTocar(diente, null) }.padding(top = 2.dp, bottom = 2.dp)
+                .then(if (enCurso) Modifier.clip(RoundedCornerShape(4.dp)).background(c.navy).padding(horizontal = 2.dp) else Modifier),
         )
         // Siglas de la norma (R restaurada, TC conductos, IMP implante).
         if (pintado.siglas.isNotEmpty() && !pintado.ausente) {
@@ -803,10 +819,11 @@ private fun EsqueletoOdontograma() {
 private const val MARGEN = 0.3f
 
 @Composable
-private fun Leyenda() {
+private fun Leyenda(hayEnCurso: Boolean = false) {
     val c = Sania.colors
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         ItemLeyenda(Color(0xFFDC2626), "Pendiente")
+        if (hayEnCurso) Text("↻ En curso", color = c.navy, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         ItemLeyenda(colorDe(COLOR_REALIZADO), "Realizado")
         Text("✕ Ausente", color = colorDe(COLOR_REALIZADO), fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }

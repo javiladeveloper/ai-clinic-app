@@ -317,6 +317,16 @@ object OdontogramaRepo {
             .toMap()
     } catch (_: Exception) { emptyMap() }
 
+    /** Las sesiones de esos planes (para la marca «en curso» del odontograma). Sin red: vacío. */
+    suspend fun sesionesDePlanes(ids: List<String>): List<SesionEnCurso> = if (ids.isEmpty()) emptyList() else try {
+        Supabase.client.postgrest["sesiones"]
+            .select(Columns.list("id, tratamiento_id, estado")) { filter { isIn("tratamiento_id", ids) } }
+            .decodeList<JsonObject>()
+            .mapNotNull { o -> SesionEnCurso(o.str("id") ?: return@mapNotNull null, o.str("tratamiento_id"), o.str("estado")) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) { emptyList() }
+
     /** Quita un hallazgo (se marcó el diente equivocado). */
     suspend fun borrar(id: String): Boolean = try {
         Supabase.client.postgrest["dientes_hallazgos"].delete { filter { eq("id", id) } }
