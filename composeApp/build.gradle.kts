@@ -87,6 +87,8 @@ kotlin {
             // Play baja el APK mientras se sigue trabajando y recién al final
             // se ofrece "Instalar", sin salir de la app.
             implementation(libs.play.app.update.ktx)
+            // Reseña en Play Store sin salir de la app (ver ResenaTienda).
+            implementation(libs.play.review.ktx)
             // Rotación EXIF al comprimir fotos clínicas antes de subirlas
             implementation("androidx.exifinterface:exifinterface:1.3.7")
             // Notificaciones FCM (init programática — sin plugin google-services; los valores

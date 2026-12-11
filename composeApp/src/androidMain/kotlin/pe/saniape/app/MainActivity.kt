@@ -50,6 +50,14 @@ class MainActivity : ComponentActivity() {
             actualizacionLista = lista
         }
         actualizador.arrancar()
+        // Reseña en Play Store: la ventana la dibuja Play (y decide si la muestra).
+        // En un APK instalado a mano no aparece nada; nunca rompe.
+        pe.saniape.app.data.ResenaTienda.lanzador = {
+            val resenas = com.google.android.play.core.review.ReviewManagerFactory.create(this)
+            resenas.requestReviewFlow().addOnCompleteListener { pedido ->
+                if (pedido.isSuccessful && !isFinishing && !isDestroyed) resenas.launchReviewFlow(this, pedido.result)
+            }
+        }
         setContent {
             App(
                 actualizacionDescargando = actualizacionDescargando,

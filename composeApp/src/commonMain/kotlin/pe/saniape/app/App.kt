@@ -91,6 +91,32 @@ fun App(
             }
         }
 
+        // «Califícanos» (encuesta propia: estrellas al software y al soporte). El
+        // servidor decide si toca; se pregunta unos segundos después de entrar al
+        // panel para no interrumpir el arranque, y una sola vez por sesión.
+        var pedirCalificacion by remember { mutableStateOf(false) }
+        var calificacionRevisada by remember { mutableStateOf(false) }
+        LaunchedEffect(logueado, modo, introLista) {
+            if (logueado == true && modo == "clinica" && introLista && !calificacionRevisada) {
+                kotlinx.coroutines.delay(8_000)
+                calificacionRevisada = true
+                if (pe.saniape.app.data.staff.CalificacionRepo.tocaPedir()) pedirCalificacion = true
+            }
+        }
+
+        // Reseña en Play Store / App Store: la ventana es de la tienda. Solo se
+        // elige el momento (tras varias cosas que salieron bien) — ver ResenaTienda.
+        LaunchedEffect(Unit) {
+            pe.saniape.app.ui.Toaster.mensajes.collect { m ->
+                if (m.tipo == pe.saniape.app.ui.TipoToast.EXITO && modo == "clinica" &&
+                    pe.saniape.app.data.ResenaTienda.momentoFeliz(pe.saniape.app.data.offline.ahoraMs())
+                ) {
+                    kotlinx.coroutines.delay(3_500) // que pase el aviso de lo que acaba de hacer
+                    pe.saniape.app.data.ResenaTienda.pedir(pe.saniape.app.data.offline.ahoraMs())
+                }
+            }
+        }
+
         LaunchedEffect(Unit) {
             Supabase.client.auth.sessionStatus.collect { status ->
                 when (status) {
@@ -205,6 +231,12 @@ fun App(
                             novedades = null
                         },
                     )
+                } ?: pedirCalificacion.takeIf { it && introLista && logueado == true && modo == "clinica" }?.let {
+                    // 5) Cada tanto: ¿cómo te va con Sania? Detrás de todo lo demás.
+                    LaunchedEffect(Unit) {
+                        pe.saniape.app.data.ResenaTienda.encuestaMostrada(pe.saniape.app.data.offline.ahoraMs())
+                    }
+                    pe.saniape.app.ui.DialogoCalificanos(onCerrar = { pedirCalificacion = false })
                 }
             }
           }
