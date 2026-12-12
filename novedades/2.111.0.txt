@@ -1,0 +1,4 @@
+En el plan de tratamiento ya ves dónde va cada servicio, sobre el rostro.
+---
+• 🎭 La careta llega a la app: al armar el plan marcas las zonas del rostro de cada servicio, y la tarjeta del plan las muestra.
+• 🛠 Editar desde la app un plan hecho en la web ya no borra sus zonas ni sus productos.
