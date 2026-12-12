@@ -1252,7 +1252,8 @@ fun PantallaAgenda(
                                 recetaVinculada = vm.recetasPorCita[cita.id]?.let {
                                     pe.saniape.app.data.staff.etiquetaRecetaVinculada(it)
                                 },
-                                chipPlan = vm.planesPorCita[cita.id],
+                                // Solo cuando queda algo por hacer: un plan ya cerrado no ocupa la tarjeta.
+                                chipPlan = vm.planesPorCita[cita.id]?.takeIf { it.pendiente },
                                 onPlan = { cita.pacienteId?.let { abrirFichaPresupuestos(it) } },
                                 faltaFirmar = vm.faltaFirmarPorCita[cita.id]?.let { pe.saniape.app.data.staff.textoFaltaFirmar(it) },
                                 nutricion = vm.nutricionEnTarjeta(cita),
