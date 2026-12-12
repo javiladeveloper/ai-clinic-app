@@ -117,6 +117,8 @@ fun PresupuestosTab(
     onCambioFuerte: () -> Unit = {},
     /** "📅 Agendar…" tras convertir: el formulario de crear cita, prellenado. */
     onAgendar: ((PrefillCita) -> Unit)? = null,
+    /** 🗺 Paciente de estética: el editor ofrece la careta (dónde va cada servicio). */
+    careta: Boolean = false,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -327,6 +329,7 @@ fun PresupuestosTab(
                 onGuardar = { d, env -> guardar(d, env) },
                 onGuardarPaquete = { n, d -> guardarPaquete(n, d) },
                 campanias = campaniasEditor,
+                careta = careta,
             )
         }
     }
@@ -460,9 +463,20 @@ private fun TarjetaPresupuesto(
             }
         }
         Column(Modifier.padding(top = 8.dp)) {
-            p.items.forEach { it ->
-                Text("• ${it.nombre}${it.detalle?.let { d -> " ($d)" } ?: ""} ${textoCantidad(it)}".trimEnd(), color = c.texto, fontSize = 12.sp)
+            p.items.forEachIndexed { n, it ->
+                Text("${if (pe.saniape.app.data.staff.tieneCareta(p.items)) "${n + 1}." else "•"} ${it.nombre}${it.detalle?.let { d -> " ($d)" } ?: ""} ${textoCantidad(it)}".trimEnd(), color = c.texto, fontSize = 12.sp)
             }
+        }
+        // 🗺 La careta del plan: el rostro con el número de cada servicio (solo lectura).
+        if (pe.saniape.app.data.staff.tieneCareta(p.items)) {
+            val porZona = pe.saniape.app.data.staff.caretaDe(p.items)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pe.saniape.app.ui.clinica.estetica.MapaFacial(vista = "frontal", porZona = porZona, modifier = Modifier.width(150.dp))
+                if (pe.saniape.app.data.staff.caretaUsaPerfil(p.items)) {
+                    pe.saniape.app.ui.clinica.estetica.MapaFacial(vista = "lateral_der", porZona = porZona, modifier = Modifier.width(150.dp))
+                }
+            }
+            Text("El número es el del servicio en la lista.", color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
         }
         p.notasInternas?.let { Text("🔒 $it", color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)) }
         if (p.estado == "Aceptado" && p.aceptadoAt != null) {

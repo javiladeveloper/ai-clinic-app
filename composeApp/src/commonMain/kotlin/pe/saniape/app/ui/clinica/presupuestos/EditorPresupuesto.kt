@@ -116,8 +116,13 @@ internal fun EditorPresupuesto(
     onGuardarPaquete: (suspend (String, DatosPresupuesto) -> String?)?,
     /** Campañas vigentes de la clínica (⚡ en cada ítem del servicio). */
     campanias: List<pe.saniape.app.data.staff.CampaniaApp> = emptyList(),
+    /** 🗺 Estética: marcar sobre el rostro dónde va cada servicio (como la web). */
+    careta: Boolean = false,
 ) {
     val c = Sania.colors
+    // 🗺 Careta: el servicio que se está marcando (por su clave) y la vista del rostro.
+    var lineaCareta by remember { mutableStateOf<String?>(null) }
+    var vistaCareta by remember { mutableStateOf(if (pe.saniape.app.data.staff.caretaUsaPerfil(inicial?.items)) "lateral_der" else "frontal") }
     val nombreEntrada = pe.saniape.app.data.staff.nombreCitaEntrada(pe.saniape.app.data.staff.StaffContextoRepo.actual?.flujo)
     val scope = rememberCoroutineScope()
     var titulo by remember { mutableStateOf(inicial?.titulo ?: "") }
@@ -350,6 +355,62 @@ internal fun EditorPresupuesto(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { agregar(itemLibre(busqueda.trim(), 0.0)) }
                             .padding(vertical = 8.dp),
                     )
+                }
+            }
+
+            // ── 🗺 Careta: dónde va cada servicio (estética) ──
+            // Con careta ya marcada en la web se muestra aunque esta ficha no sea «de estética».
+            val deCareta = lineas.filter { !pe.saniape.app.data.staff.esProductoPresu(it.item) }
+            if ((careta || pe.saniape.app.data.staff.tieneCareta(items)) && deCareta.isNotEmpty()) {
+                val activa = deCareta.firstOrNull { it.item.clave == lineaCareta } ?: deCareta.last()
+                TarjetaPresu {
+                    EtqForm("🗺 Careta: toca dónde va cada servicio")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        lineas.forEachIndexed { i, l ->
+                            if (!pe.saniape.app.data.staff.esProductoPresu(l.item)) {
+                                val n = l.item.zonas.size
+                                ChipPresu("${i + 1}. ${l.item.nombre.ifBlank { "Ítem" }}${if (n > 0) " · $n" else ""}", activa.item.clave == l.item.clave) {
+                                    lineaCareta = l.item.clave
+                                }
+                            }
+                        }
+                    }
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        pe.saniape.app.data.staff.VISTAS_MAPA.forEach { (v, n) -> ChipPresu(n, vistaCareta == v) { vistaCareta = v } }
+                    }
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                        pe.saniape.app.ui.clinica.estetica.MapaFacial(
+                            vista = vistaCareta,
+                            porZona = pe.saniape.app.data.staff.caretaDe(items),
+                            modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth(),
+                            onZona = { zonaId ->
+                                val clave = activa.item.clave
+                                lineas = lineas.map { l ->
+                                    if (l.item.clave != clave) l else {
+                                        val zonas = pe.saniape.app.data.staff.alternarZonaCareta(l.item.zonas, zonaId)
+                                        l.copy(item = l.item.copy(
+                                            zonas = zonas,
+                                            detalle = pe.saniape.app.data.staff.detalleTrasMarcar(l.item.detalle, l.item.zonas, zonas)
+                                                ?.take(LimitesPresupuesto.DETALLE),
+                                        ))
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        lineas.forEachIndexed { i, l ->
+                            if (!pe.saniape.app.data.staff.esProductoPresu(l.item)) {
+                                Text("${i + 1}. ${l.item.nombre.ifBlank { "Ítem" }}", color = c.texto, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    l.item.zonas.mapNotNull { z -> pe.saniape.app.data.staff.zonaFacial(z)?.nombre }.joinToString(", ").ifEmpty { "Sin zona marcada" },
+                                    color = c.textoSuave, fontSize = 12.sp,
+                                )
+                            }
+                        }
+                        Text("Elige el servicio arriba y toca el rostro. Tocar otra vez la quita. Las zonas quedan en el detalle del servicio: recepción las ve al cobrar.",
+                            color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
                 }
             }
 

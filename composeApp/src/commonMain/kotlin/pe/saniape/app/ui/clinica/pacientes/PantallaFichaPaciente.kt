@@ -1595,6 +1595,7 @@ private fun PantallaFichaPacienteContenido(
                             onAbiertoNuevo = { flujoPresu = flujoPresu.first to false },
                             onCambioFuerte = { recargar() },
                             onAgendar = { pf -> crearCita = pf },
+                            careta = esPacienteEstetica,
                         )
                     }
                     "indicaciones" -> {

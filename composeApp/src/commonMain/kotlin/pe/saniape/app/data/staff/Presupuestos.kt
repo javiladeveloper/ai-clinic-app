@@ -76,6 +76,14 @@ data class ItemPresupuesto(
      * ella (regalos, «incluye la evaluación»). La valida el servidor.
      */
     val campaniaId: String? = null,
+    /**
+     * 🗺 Careta (web 11/12/2026): las zonas del rostro donde va este servicio (ids
+     * de [ZONAS_FACIALES]). Vacío = sin careta. Viaja SIEMPRE de vuelta: editar un
+     * plan desde la app no borra lo que la doctora marcó en la web.
+     */
+    val zonas: List<String> = emptyList(),
+    /** 🛍 Producto de la tienda (web 11/12/2026): la línea se vende, no crea tratamiento. */
+    val productoId: String? = null,
 )
 
 /** El paciente de una fila de pendientes (`?pendientes=1`). */
@@ -1041,6 +1049,8 @@ fun leerItemsPresupuesto(v: JsonElement?): List<ItemPresupuesto> {
             cobro = if (modoCrudo == ModoItemPresu.SESIONES) (if (x.txtP("cobro") == CobroPresu.PAQUETE) CobroPresu.PAQUETE else CobroPresu.SUELTAS) else null,
             precioSesion = x.numP("precio_sesion"),
             campaniaId = x.txtP("campania_id")?.takeIf { UUID_CAMPANIA.matches(it) },
+            zonas = leerZonasCareta((x["zonas"] as? JsonArray)?.mapNotNull { z -> (z as? JsonPrimitive)?.takeIf { it.isString }?.content }),
+            productoId = x.txtP("producto_id")?.takeIf { UUID_CAMPANIA.matches(it) },
         )
     }
 }
@@ -1125,6 +1135,10 @@ fun itemsAJson(items: List<ItemPresupuesto>): JsonArray = buildJsonArray {
             if (it.modo == ModoItemPresu.SESIONES) put("cobro", it.cobro ?: CobroPresu.SUELTAS)
             // La campaña del ítem (si tiene): sin ella la clave no viaja.
             it.campaniaId?.let { id -> put("campaniaId", id) }
+            // La careta y el producto de la línea vuelven tal cual (sin ellos, la clave no viaja).
+            val zonas = leerZonasCareta(it.zonas)
+            if (zonas.isNotEmpty() && it.productoId == null) put("zonas", buildJsonArray { zonas.forEach { z -> add(JsonPrimitive(z)) } })
+            it.productoId?.let { id -> put("productoId", id) }
         })
     }
 }
