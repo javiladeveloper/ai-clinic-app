@@ -54,6 +54,8 @@ data class StatsDashboard(
     val agendaHoy: List<CitaAgenda>,
     /** Con sala médica (?cola=1): llegada / triaje / consulta de la atención de cada cita de hoy. */
     val cola: Map<String, AtencionLlegada> = emptyMap(),
+    /** Las que estaban para HOY y pasaron a otro día (resumen «Cómo va el día»). */
+    val reprogramadasHoy: List<CitaReprogramada> = emptyList(),
 )
 
 /** Una fila de `agendaHoy` de /api/dashboard/stats (null si no trae id). */
@@ -197,6 +199,8 @@ object DashboardRepo {
             derivacionesPend = o.intp("derivacionesPend"),
             agendaHoy = agenda,
             cola = colaDeJson(o["cola"] as? JsonObject),
+            reprogramadasHoy = (o["reprogramadasHoy"] as? JsonArray ?: JsonArray(emptyList()))
+                .mapNotNull { (it as? JsonObject)?.let(::citaReprogramadaDeJson) },
         )
     }
 }

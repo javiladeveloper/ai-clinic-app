@@ -517,6 +517,8 @@ fun PantallaInicioStaff(
                         }
                     }
 
+                    // ── Cómo va el día: atendidos, por atender, no vinieron, reprogramaron, cancelaron ──
+                    item { ComoVaElDia(pe.saniape.app.data.staff.resumenDelDia(s.agendaHoy, s.reprogramadasHoy)) }
                     // ── Agenda de hoy ──
                     item {
                         Row(
@@ -698,6 +700,65 @@ private fun StatCard(
             Text(valor, color = c.navy, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }
         Text(label, color = c.textoSuave, fontSize = 12.sp)
+    }
+}
+
+/**
+ * 📋 Cómo va el día (12/12/2026, gemelo de components/dashboard/ComoVaElDia.tsx).
+ * Cinco contadores en dos filas; tocar uno abre la lista con los nombres.
+ */
+@Composable
+private fun ComoVaElDia(r: pe.saniape.app.data.staff.ResumenDelDia) {
+    if (r.total == 0) return
+    val c = Sania.colors
+    var abierto by remember { mutableStateOf<pe.saniape.app.data.staff.GrupoDelDia?>(null) }
+    @Composable
+    fun contador(g: pe.saniape.app.data.staff.GrupoDelDia, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+        val n = r.de(g).size
+        val activo = abierto == g
+        Column(
+            modifier.clip(RoundedCornerShape(Sania.shape.sm.dp))
+                .background(if (activo) c.chipBg else c.superficie)
+                .border(1.dp, if (activo) c.navy else c.borde, RoundedCornerShape(Sania.shape.sm.dp))
+                .then(if (n > 0) Modifier.tocable { abierto = if (activo) null else g } else Modifier)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Text(n.toString(), color = if (n == 0) c.textoSuave else color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(g.titulo, color = c.textoSuave, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("CÓMO VA EL DÍA", color = c.textoSuave, fontSize = Sania.txt.mini, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            contador(pe.saniape.app.data.staff.GrupoDelDia.ATENDIDOS, c.ok, Modifier.weight(1f))
+            contador(pe.saniape.app.data.staff.GrupoDelDia.POR_ATENDER, c.navy, Modifier.weight(1f))
+            contador(pe.saniape.app.data.staff.GrupoDelDia.NO_VINIERON, c.error, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            contador(pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON, c.pend, Modifier.weight(1f))
+            contador(pe.saniape.app.data.staff.GrupoDelDia.CANCELARON, c.textoSuave, Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
+        }
+        abierto?.let { g ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
+                    .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                r.de(g).forEach { f ->
+                    val detalle = if (g == pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON) {
+                        listOfNotNull(
+                            f.hora?.let { "era a las ${hora12(it)}" },
+                            pe.saniape.app.data.staff.diaCortoDe(f.pasoA)?.let { d -> "pasó al $d" + (f.pasoAHora?.let { h -> ", ${hora12(h)}" } ?: "") },
+                        ).joinToString(" · ")
+                    } else f.hora?.let { hora12(it) }.orEmpty()
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(f.nombre, color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Text(detalle, color = c.textoSuave, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
