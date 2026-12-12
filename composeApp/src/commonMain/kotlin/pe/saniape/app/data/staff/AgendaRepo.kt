@@ -394,6 +394,16 @@ object AgendaRepo {
     }
 
     /**
+     * ⏱ Cambia SOLO cuánto dura la cita (`/api/staff/cita/duracion`, el mismo que
+     * la web usa al estirar el bloque en la vista Día). No mueve la hora ni avisa
+     * al paciente; el cupo lo valida la base (409 si pisa otra cita).
+     */
+    suspend fun cambiarDuracion(citaId: String, minutos: Int): pe.saniape.app.data.offline.ResultadoEscritura =
+        enviarOEncolarDetalle("cita:duracion", "/api/staff/cita/duracion", buildJsonObject {
+            put("citaId", citaId); put("duracion", minutos)
+        })
+
+    /**
      * 🏷️ Corregir la especialidad de una consulta/evaluación por atender, VÍA
      * SERVIDOR (`/api/staff/cita/especialidad`, el mismo de la web): valida que la
      * cita siga por atender y que la especialidad esté activa.

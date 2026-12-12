@@ -91,10 +91,35 @@ internal fun AceptarPresupuesto(
     val c = Sania.colors
     val scope = rememberCoroutineScope()
     val p = presupuesto
-    val t = totalesDe(p)
     fun din(n: Double) = formatearDinero(n, p.moneda)
-    val yaAceptado = p.estado == "Aceptado"
-    val libres = p.items.filter { it.procedimientoId == null }
+    // ✂️ El paciente decide en recepción QUÉ lleva de lo que propuso la doctora: lo que
+    // se desmarca no se acepta; queda en otro presupuesto, pendiente, para cuando vuelva.
+    var lleva by remember { mutableStateOf(p.items.map { it.clave }.toSet()) }
+    /** Lo que quedó aceptado (el servidor lo devuelve ya sin lo que no llevó). */
+    var aceptadoP by remember { mutableStateOf<Presupuesto?>(null) }
+    val yaAceptado = p.estado == "Aceptado" || aceptadoP != null
+    val partes = if (!yaAceptado) pe.saniape.app.data.staff.partirPresupuesto(p, lleva) else null
+    val nada = !yaAceptado && p.items.none { it.clave in lleva }
+    val base = aceptadoP ?: partes?.first?.let { p.copy(items = it.items, descuentoTipo = it.descuentoTipo, descuentoValor = it.descuentoValor) } ?: p
+    // 🤝 Recepción cierra el precio: la doctora propuso uno y aquí se negocia lo último.
+    var precioFinal by remember { mutableStateOf("") }
+    val negociable = !yaAceptado && !nada
+    val propuesto = totalesDe(base).total
+    val lectFinal = leerPrecio(precioFinal, p.moneda)
+    val nego = if (negociable && precioFinal.isNotBlank() && lectFinal.ok && lectFinal.valor != null)
+        pe.saniape.app.data.staff.descuentoParaTotal(base.items, lectFinal.valor, p.moneda) else null
+    val errorFinal = when {
+        !negociable || precioFinal.isBlank() -> null
+        !lectFinal.ok -> lectFinal.error ?: "Precio no válido"
+        nego != null && !nego.ok -> nego.error
+        else -> null
+    }
+    val cierra = if (nego?.ok == true && lectFinal.valor != propuesto) lectFinal.valor else null
+    val pv = if (nego?.ok == true && cierra != null) base.copy(descuentoTipo = nego.tipo, descuentoValor = nego.valor) else base
+    val t = totalesDe(pv)
+    val conServicios = pv.items.any { !pe.saniape.app.data.staff.esProductoPresu(it) }
+    val conProductos = pv.items.any { pe.saniape.app.data.staff.esProductoPresu(it) }
+    val libres = pv.items.filter { it.procedimientoId == null && !pe.saniape.app.data.staff.esProductoPresu(it) }
     val activos = remember(servicios) { servicios.filter { (it.estado ?: "Activo") == "Activo" } }
 
     var crearAhora by remember { mutableStateOf(puedeConvertir) }
@@ -111,16 +136,24 @@ internal fun AceptarPresupuesto(
         scope.launch {
             try {
                 if (!yaAceptado) {
-                    val r = PresupuestosRepo.accion(p.id, "aceptar", updatedAt = p.updatedAt)
+                    val r = PresupuestosRepo.accion(
+                        p.id, "aceptar", updatedAt = p.updatedAt,
+                        claves = if (partes != null) lleva.toList() else null, totalFinal = cierra,
+                    )
                     if (!r.registrada) {
                         Toaster.error(mensajeRechazoPresupuesto(r, "No se pudo registrar la aceptación"))
                         // Lo editaron mientras tanto: se recarga y se cierra para que lo revisen.
                         if (r.codigo == "CAMBIO") { onCambio(); onCerrar() }
                         return@launch
                     }
+                    aceptadoP = (r.cuerpo?.get("presupuesto") as? kotlinx.serialization.json.JsonObject)
+                        ?.let { pe.saniape.app.data.staff.presupuestoDeJson(it) } ?: pv.copy(estado = "Aceptado")
+                    if (r.cuerpo?.get("pendiente") is kotlinx.serialization.json.JsonObject) {
+                        Toaster.info("Lo que no llevó quedó guardado como presupuesto pendiente, para cuando vuelva")
+                    }
                     onCambio()
                 }
-                if (crearAhora && puedeConvertir) {
+                if (crearAhora && puedeConvertir && conServicios) {
                     val r = PresupuestosRepo.convertir(p.id, terapeutaId, servLibre)
                     if (r.registrada) {
                         val lista = tratamientosDeConversion(r)
@@ -133,6 +166,10 @@ internal fun AceptarPresupuesto(
                         if (parcial.isNotEmpty()) { creados = parcial; onCambio() }
                         Toaster.error(mensajeRechazoPresupuesto(r, "No se pudieron crear los tratamientos"))
                     }
+                } else if (conProductos) {
+                    // Solo productos (o los tratamientos se crean después): queda cobrarlos.
+                    Toaster.exito("Presupuesto aceptado en persona")
+                    creados = emptyList()
                 } else {
                     Toaster.exito("Presupuesto aceptado en persona")
                     onCerrar()
@@ -145,7 +182,7 @@ internal fun AceptarPresupuesto(
 
     val lista = creados
     if (lista != null) {
-        SiguientePaso(p, pacienteId, pacienteNombre, lista, servicios, puedeCobrar, onCerrar, onCambio, onAgendar)
+        SiguientePaso(aceptadoP ?: pv, pacienteId, pacienteNombre, lista, servicios, puedeCobrar, onCerrar, onCambio, onAgendar)
         return
     }
 
@@ -158,27 +195,65 @@ internal fun AceptarPresupuesto(
             crearAhora && puedeConvertir -> "✓ Acepta y crear tratamientos"
             else -> "✓ Acepta"
         },
-        accionHabilitada = !trabajando && !(yaAceptado && !(crearAhora && puedeConvertir)),
+        accionHabilitada = !trabajando && !nada && errorFinal == null && !(yaAceptado && !(crearAhora && puedeConvertir)),
         onCancelar = { if (!trabajando) onCerrar() },
         onAccion = { confirmar() },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!yaAceptado) {
-                Text("$pacienteNombre acepta el presupuesto «${p.titulo}» por ${din(t.total)}. Quedará registrado que lo aceptó " +
+                Text("$pacienteNombre acepta ${if (partes != null) "una parte del" else "el"} presupuesto «${p.titulo}» por ${din(t.total)}. Quedará registrado que lo aceptó " +
                     "en la clínica, ante ti, con la fecha y la hora.", color = c.texto, fontSize = 13.sp)
             } else if (p.aceptadoCanal == "portal") {
                 Text("$pacienteNombre lo aceptó desde su app. Crea sus tratamientos para empezar a agendar y cobrar.", color = c.texto, fontSize = 13.sp)
             }
             TarjetaPresu {
-                p.items.forEach { it ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                        Text(it.nombre, color = c.texto, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Text(textoCantidad(it), color = c.textoSuave, fontSize = 12.sp)
+                (if (yaAceptado) pv.items else p.items).forEach { it ->
+                    val marcado = yaAceptado || it.clave in lleva
+                    val prod = if (pe.saniape.app.data.staff.esProductoPresu(it)) "🛍 " else ""
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp))
+                            .clickable(enabled = !yaAceptado && !trabajando && p.items.size > 1, role = Role.Checkbox) {
+                                lleva = if (marcado) lleva - it.clave else lleva + it.clave
+                            }.padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!yaAceptado && p.items.size > 1) {
+                            Checkbox(checked = marcado, enabled = !trabajando,
+                                onCheckedChange = { si -> lleva = if (si) lleva + it.clave else lleva - it.clave },
+                                colors = CheckboxDefaults.colors(checkedColor = c.navy))
+                        }
+                        Text("$prod${it.nombre} ${textoCantidad(it)}".trimEnd(), color = if (marcado) c.texto else c.textoSuave, fontSize = 13.sp,
+                            textDecoration = if (marcado) null else androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                            modifier = Modifier.weight(1f))
+                        Text(din(pe.saniape.app.data.staff.subtotalItem(it, p.moneda)), color = if (marcado) c.texto else c.textoSuave, fontSize = 12.sp)
                     }
                 }
-                FilaTotal("Total", din(t.total), negrita = true)
+                if (t.descuento > 0) FilaTotal("Descuento", "− ${din(t.descuento)}")
+                FilaTotal(if (partes != null) "Lleva hoy" else "Total", din(t.total), negrita = true)
             }
-            if (puedeConvertir) {
+            if (negociable) {
+                Column {
+                    CampoPresu(precioFinal, { precioFinal = it.replace(',', '.') }, etiqueta = "Precio final acordado (si se negoció otro)",
+                        placeholder = pe.saniape.app.data.staff.textoPrecioCampo(propuesto), teclado = KeyboardType.Decimal,
+                        habilitado = !trabajando, error = errorFinal != null)
+                    Text(
+                        errorFinal ?: if (cierra != null) "Se acepta por ${din(cierra)} (la propuesta era ${din(propuesto)}). Queda anotado quién lo cerró."
+                        else "Déjalo vacío para aceptar por ${din(propuesto)}, lo que propuso la doctora.",
+                        color = if (errorFinal != null) c.error else c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            if (!yaAceptado && p.items.size > 1) {
+                Text(
+                    when {
+                        nada -> "Marca al menos una línea."
+                        partes != null -> "Lo desmarcado (${partes.second.items.size}) no se acepta: queda guardado como presupuesto pendiente, para cuando vuelva."
+                        else -> "Desmarca lo que no va a llevar hoy: queda guardado para cuando vuelva."
+                    },
+                    color = if (nada) c.error else c.textoSuave, fontSize = 11.sp,
+                )
+            }
+            if (puedeConvertir && conServicios) {
                 if (!yaAceptado) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).clickable(role = Role.Checkbox) { crearAhora = !crearAhora },
                         verticalAlignment = Alignment.Top) {
@@ -201,7 +276,7 @@ internal fun AceptarPresupuesto(
                         }
                     }
                 }
-            } else {
+            } else if (conServicios) {
                 Text("Los tratamientos los crea quien gestiona tratamientos (permiso de sesiones).", color = c.textoSuave, fontSize = 12.sp)
             }
         }
@@ -313,13 +388,15 @@ private fun SiguientePaso(
         textoCancelar = "Cerrar",
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                "${if (creados.size == 1) "Tratamiento creado" else "${creados.size} tratamientos creados"} por ${din(totalCreados)} — el total del presupuesto.",
+            if (creados.isNotEmpty()) Text(
+                "${if (creados.size == 1) "Tratamiento creado" else "${creados.size} tratamientos creados"} por ${din(totalCreados)}.",
                 color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.okBg)
                     .border(1.dp, c.ok, RoundedCornerShape(Sania.shape.sm.dp)).padding(10.dp),
             )
-            if (puedeCobrar) {
+            // 🛍 Los productos del plan se cobran aparte (carrito de siempre) o se sueltan.
+            ProductosDelPresupuesto(p, pacienteId, puedeCobrar, vendido = false, onCambio = onCambio)
+            if (puedeCobrar && creados.isNotEmpty()) {
                 TarjetaPresu {
                     Text("💵 Adelanto (opcional)", color = c.texto, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.heightIn(min = 6.dp))
@@ -345,7 +422,7 @@ private fun SiguientePaso(
                     }
                 }
             }
-            if (onAgendar != null) {
+            if (onAgendar != null && creados.isNotEmpty()) {
                 TarjetaPresu {
                     Text("📅 Agendar", color = c.texto, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text("Al agendar uno se abre la cita; los demás los agendas luego desde 🩺 Atenciones.", color = c.textoSuave, fontSize = 11.sp)

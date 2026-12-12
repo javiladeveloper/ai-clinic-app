@@ -92,6 +92,12 @@ fun DetalleCitaSheet(
      */
     atencionDirecta: Pair<String, Boolean>? = null,
     onAtencionDirecta: () -> Unit = {},
+    /**
+     * ✍ «Falta firmar» (12/12/2026, como la web): el consentimiento que el servicio
+     * de la cita exige y el paciente aún no firmó. Con true se consulta al abrir y
+     * se ofrece «Pedir firma» (QR / WhatsApp). Es un aviso: no traba la atención.
+     */
+    avisaConsentimiento: Boolean = false,
 ) {
     val c = Sania.colors
     var cargando by remember(cita.id) { mutableStateOf(true) }
@@ -107,6 +113,14 @@ fun DetalleCitaSheet(
     var alertasPiel by remember(cita.id) { mutableStateOf<List<pe.saniape.app.data.staff.AlertaEstetica>>(emptyList()) }
     LaunchedEffect(cita.pacienteId, verClinico) {
         alertasPiel = if (verClinico) pe.saniape.app.data.staff.AlertasEsteticaRepo.dePaciente(cita.pacienteId) else emptyList()
+    }
+
+    var faltaFirmar by remember(cita.id) { mutableStateOf<List<pe.saniape.app.data.staff.ConsentimientoPendiente>>(emptyList()) }
+    var pedirFirma by remember(cita.id) { mutableStateOf<pe.saniape.app.data.staff.ConsentimientoPendiente?>(null) }
+    LaunchedEffect(cita.id, avisaConsentimiento) {
+        faltaFirmar = if (avisaConsentimiento && (cita.estado == "Pendiente" || cita.estado == "Confirmada"))
+            pe.saniape.app.data.staff.CitaExtrasRepo.consentimientosQueFaltan(listOf(cita.id))[cita.id].orEmpty()
+        else emptyList()
     }
 
     LaunchedEffect(cita.id, verClinico) {
@@ -140,6 +154,24 @@ fun DetalleCitaSheet(
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 if (alertasPiel.isNotEmpty()) {
                     pe.saniape.app.ui.clinica.pacientes.FranjaAlertasEstetica(alertasPiel, Modifier.padding(bottom = 8.dp))
+                }
+                faltaFirmar.forEach { doc ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            .clip(RoundedCornerShape(Sania.shape.sm.dp))
+                            .background(c.pendBg).border(1.dp, c.pend, RoundedCornerShape(Sania.shape.sm.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("✍ Falta firmar: ${doc.nombre}", color = c.pend, fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (cita.pacienteId != null) {
+                            Text("Pedir firma", color = c.sobreNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(Sania.shape.pill.dp))
+                                    .background(c.navy).clickable { pedirFirma = doc }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp))
+                        }
+                    }
                 }
                 Dato("Cuándo", buildString {
                     append(fechaLegibleCorta(cita.fecha)).append(" · ").append(hora12(cita.hora))
@@ -215,6 +247,20 @@ fun DetalleCitaSheet(
         containerColor = c.superficie,
         shape = RoundedCornerShape(Sania.shape.lg.dp),
     )
+
+    pedirFirma?.let { doc ->
+        val pid = cita.pacienteId
+        if (pid != null) {
+            pe.saniape.app.ui.clinica.pacientes.DialogoConsentimientoFirma(
+                pacienteId = pid, nombre = cita.pacienteNombre.orEmpty(), telefono = cita.pacienteTelefono,
+                acciones = recordarAcciones(), plantillaId = doc.plantillaId,
+                onCerrar = { firmo ->
+                    pedirFirma = null
+                    if (firmo) faltaFirmar = faltaFirmar.filter { it.plantillaId != doc.plantillaId }
+                },
+            )
+        }
+    }
 
     if (editando) {
         val actuales = datos?.notas

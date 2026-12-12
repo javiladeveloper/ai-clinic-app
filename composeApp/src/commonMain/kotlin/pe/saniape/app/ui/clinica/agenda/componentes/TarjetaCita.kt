@@ -144,6 +144,15 @@ fun TarjetaCita(
     /** Indicador "💊 Receta N° 000012" / "📋 Indicaciones N° …" si la cita ya tiene una vinculada. */
     recetaVinculada: String? = null,
     /**
+     * 🧾 El plan de la doctora ligado a esta cita (12/12/2026, como la web): el
+     * texto y si queda algo por hacer (ámbar) o ya está cerrado (verde). Al tocarlo,
+     * [onPlan] abre los presupuestos del paciente. null = la cita no tiene plan.
+     */
+    chipPlan: pe.saniape.app.data.staff.ResumenPlanCita? = null,
+    onPlan: () -> Unit = {},
+    /** ✍ «Falta firmar: …»: el consentimiento que el servicio de la cita exige y aún no se firmó. */
+    faltaFirmar: String? = null,
+    /**
      * Cita de NUTRICIÓN y quien mira puede escribir en la ficha ('pacientes' o
      * 'sesiones'): "⚖️ Medidas" y "🥗 Plan alimentario" de esta atención, sin
      * buscar la pestaña (gemelo del menú de /citas web). Lo decide la pantalla.
@@ -403,6 +412,7 @@ fun TarjetaCita(
                     add(Triple("⚠ Debe ${textoSoles(cita.costo ?: 0.0, moneda)}", c.error, c.errorBg))
                 }
                 recetaVinculada?.takeIf { verClinico }?.let { add(Triple(it, c.purple, c.purpleBg)) }
+                faltaFirmar?.takeIf { !cerrada }?.let { add(Triple(it, c.pend, c.pendBg)) }
                 // Cita por videollamada (sin enlace todavía: el detalle dice qué falta).
                 if (cita.esVirtual) add(Triple(if (cita.enlaceVirtual == null && !cerrada) "🎥 Virtual · sin enlace" else "🎥 Virtual", c.purple, c.purpleBg))
                 // 🏷️ De dónde vino: 🤖 Sani, 🌐 Web o 📞 Teleoperador (24/11/2026, como la web).
@@ -420,7 +430,7 @@ fun TarjetaCita(
                     add(Triple("$icono $conteoFranja en esta hora", solape.fg, solape.bg))
                 }
             }
-            if (chips.isNotEmpty() || conBadgePago || yaPagoLocal || !pedidos.isNullOrEmpty() || plan.cobro != null) {
+            if (chips.isNotEmpty() || conBadgePago || yaPagoLocal || !pedidos.isNullOrEmpty() || plan.cobro != null || chipPlan != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                     if (conBadgePago) BadgeEstadoPago(estadoPago, cita.estado)
                     // Junto al 💰 (que se queda: es el botón para cobrar / ver).
@@ -433,6 +443,11 @@ fun TarjetaCita(
                         }
                     }
                     chips.forEach { (t, fg, bg) -> Chip(t, fg, bg) }
+                    chipPlan?.let { pl ->
+                        Box(Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp)).clickable { onPlan() }) {
+                            Chip(pl.texto + " ›", if (pl.pendiente) c.pend else c.ok, if (pl.pendiente) c.pendBg else c.okBg)
+                        }
+                    }
                     pe.saniape.app.ui.clinica.pedidos.ChipPedido(pedidos, onPedido)
                 }
             }

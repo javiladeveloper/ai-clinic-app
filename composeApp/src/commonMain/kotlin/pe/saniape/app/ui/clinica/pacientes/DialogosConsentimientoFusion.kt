@@ -47,13 +47,16 @@ import pe.saniape.app.ui.urlWhatsApp
  */
 @Composable
 internal fun DialogoConsentimientoFirma(
-    pacienteId: String, nombre: String, telefono: String?, acciones: AccionesNativas, onCerrar: (firmo: Boolean) -> Unit,
+    pacienteId: String, nombre: String, telefono: String?, acciones: AccionesNativas,
+    /** El documento ya decidido (el que el servicio de la cita exige): no se pregunta cuál. */
+    plantillaId: String? = null,
+    onCerrar: (firmo: Boolean) -> Unit,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
     var estado by remember { mutableStateOf<ConsentimientoFirmaRepo.R?>(null) }
     var firmado by remember { mutableStateOf(false) }
-    LaunchedEffect(pacienteId) { estado = ConsentimientoFirmaRepo.generar(pacienteId) }
+    LaunchedEffect(pacienteId, plantillaId) { estado = ConsentimientoFirmaRepo.generar(pacienteId, plantillaId) }
     val enlace = estado as? ConsentimientoFirmaRepo.R.Enlace
     LaunchedEffect(enlace?.token) {
         val tk = enlace?.token ?: return@LaunchedEffect

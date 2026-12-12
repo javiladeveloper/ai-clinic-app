@@ -122,6 +122,8 @@ data class Presupuesto(
     val rechazadoAt: String? = null,
     val motivoRechazo: String? = null,
     val convertidoAt: String? = null,
+    /** 🛍 Aceptó productos y después dijo que ya no los lleva: no se cobran ni se piden más. */
+    val productosDescartadosAt: String? = null,
     val visiblePaciente: Boolean = true,
     val creadoPor: String? = null,
     val createdAt: String = "",
@@ -974,7 +976,8 @@ fun textoRecordatorioWhatsApp(p: Presupuesto, hoy: String, clinica: String? = nu
 
 /** `esperan` | `vencidos` | `aceptados` (sin tratamientos); el resto no es pendiente (null). */
 fun grupoPendiente(p: Presupuesto, hoy: String): String? {
-    if (faltaConvertir(p)) return "aceptados"
+    // Uno de puros productos no tiene tratamientos que crear: no queda «pendiente» para siempre.
+    if (faltaCrearTratamientos(p)) return "aceptados"
     if (p.estado != "Enviado") return null
     return if (estadoVisiblePresupuesto(p.estado, p.vigenciaHasta, hoy) == "Vencido") "vencidos" else "esperan"
 }
@@ -1086,6 +1089,7 @@ fun presupuestoDeJson(o: JsonObject): Presupuesto? {
         rechazadoAt = o.txtP("rechazado_at"),
         motivoRechazo = o.txtP("motivo_rechazo"),
         convertidoAt = o.txtP("convertido_at"),
+        productosDescartadosAt = o.txtP("productos_descartados_at"),
         visiblePaciente = o.boolP("visible_paciente") ?: true,
         creadoPor = o.txtP("creado_por"),
         createdAt = o.txtP("created_at").orEmpty(),

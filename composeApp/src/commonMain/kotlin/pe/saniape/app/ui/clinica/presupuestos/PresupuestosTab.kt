@@ -133,6 +133,7 @@ fun PresupuestosTab(
     var cargando by remember(pacienteId) { mutableStateOf(true) }
     var items by remember(pacienteId) { mutableStateOf<List<Presupuesto>?>(null) }
     var tratamientos by remember(pacienteId) { mutableStateOf<List<TratDePresupuesto>>(emptyList()) }
+    var vendidos by remember(pacienteId) { mutableStateOf<Set<String>>(emptySet()) }
     var error by remember(pacienteId) { mutableStateOf<String?>(null) }
     // El servidor dijo PLAN_REQUERIDO (el contexto aún no lo sabía): candado igual.
     var bloqueado by remember { mutableStateOf(false) }
@@ -153,7 +154,7 @@ fun PresupuestosTab(
     LaunchedEffect(pacienteId, token, planOk) {
         if (!planOk) { cargando = false; return@LaunchedEffect }
         val r = PresupuestosRepo.listar(pacienteId)
-        if (r.items != null) { items = r.items; tratamientos = r.tratamientos; error = null; bloqueado = false }
+        if (r.items != null) { items = r.items; tratamientos = r.tratamientos; vendidos = r.vendidos; error = null; bloqueado = false }
         else if (r.codigo == "PLAN_REQUERIDO") bloqueado = true
         else if (items == null) error = r.error
         else Toaster.error(r.error ?: "No se pudieron actualizar los presupuestos")
@@ -303,6 +304,8 @@ fun PresupuestosTab(
                         onPdf = { verPdf(p) }, onAceptar = { aceptar = p }, onEditar = { editor = p to p.citaId },
                         onExtender = { extender(p) }, onRechazar = { rechazar = p to "" },
                         onReabrir = { accion(p, "reabrir") }, onBorrar = { borrar = p },
+                        pacienteId = pacienteId, puedeCobrar = ctx.puede("pagos") && !inactivo,
+                        vendido = p.id in vendidos, onProductos = { cambioFuerte() },
                     )
                 }
             }
@@ -432,6 +435,11 @@ private fun TarjetaPresupuesto(
     onRechazar: () -> Unit,
     onReabrir: () -> Unit,
     onBorrar: () -> Unit,
+    pacienteId: String,
+    puedeCobrar: Boolean,
+    /** 🛍 Sus productos ya se cobraron. */
+    vendido: Boolean,
+    onProductos: () -> Unit,
 ) {
     val c = Sania.colors
     val visible = estadoVisiblePresupuesto(p.estado, p.vigenciaHasta, hoy)
@@ -444,7 +452,7 @@ private fun TarjetaPresupuesto(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(p.titulo, color = c.texto, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     PildoraPresu(visible, fg, bg)
-                    if (faltaConvertir(p)) PildoraPresu("Falta crear tratamientos", c.pend, c.pendBg)
+                    if (pe.saniape.app.data.staff.faltaCrearTratamientos(p)) PildoraPresu("Falta crear tratamientos", c.pend, c.pendBg)
                 }
                 Text(
                     listOfNotNull(
@@ -496,6 +504,11 @@ private fun TarjetaPresupuesto(
                 color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
             )
         }
+        // 🛍 Productos del plan aceptado: cobrarlos y entregarlos, o «Ya no los lleva».
+        if (p.estado == "Aceptado" && p.items.any { pe.saniape.app.data.staff.esProductoPresu(it) }) {
+            Spacer(Modifier.padding(top = 8.dp))
+            ProductosDelPresupuesto(p, pacienteId, puedeCobrar, vendido, onProductos)
+        }
         FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (p.estado == "Borrador" && puedeArmar) BotonPresu("📤 Enviar", lleno = true, onClick = onEnviar)
             if (p.estado == "Enviado") {
@@ -504,7 +517,7 @@ private fun TarjetaPresupuesto(
             }
             BotonPresu("🖨 PDF", onClick = onPdf)
             if (puedeArmar && (p.estado == "Borrador" || p.estado == "Enviado")) BotonPresu("✓ Acepta en persona", ok = true, onClick = onAceptar)
-            if (puedeArmar && faltaConvertir(p) && puedeConvertir) BotonPresu("🩺 Crear tratamientos", ok = true, onClick = onAceptar)
+            if (puedeArmar && pe.saniape.app.data.staff.faltaCrearTratamientos(p) && puedeConvertir) BotonPresu("🩺 Crear tratamientos", ok = true, onClick = onAceptar)
             if (puedeArmar && (p.estado == "Borrador" || p.estado == "Enviado")) BotonPresu("✏️ Editar", onClick = onEditar)
             if (puedeArmar && visible == "Vencido") BotonPresu("↻ Extender $VIGENCIA_DIAS_DEFECTO días", onClick = onExtender)
             if (puedeArmar && p.estado == "Enviado") BotonPresu("No lo aceptó", onClick = onRechazar)

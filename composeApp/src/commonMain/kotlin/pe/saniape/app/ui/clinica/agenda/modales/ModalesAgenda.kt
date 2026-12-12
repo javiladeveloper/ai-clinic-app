@@ -148,6 +148,13 @@ fun ModalCompletar(
      * ([pe.saniape.app.ui.clinica.fisio.EstadoVitalesCierre.guardar]). null = no aparece.
      */
     vitales: pe.saniape.app.ui.clinica.fisio.EstadoVitalesCierre? = null,
+    /**
+     * 🗺 «Armar el plan» encima de esta ventana (12/12/2026, como la web): el plan de
+     * la doctora, con la careta si la cita es de estética, ligado a la cita. El texto
+     * lo decide la pantalla («🗺 Armar el plan en la careta» / «🧾 Plan por aceptar · S/ … — editar»).
+     * null = no aplica (sin plan de presupuestos, sin permiso, otro rubro).
+     */
+    planDeCita: Pair<String, () -> Unit>? = null,
 ) {
     val c = Sania.colors
     var terapeutaElegido by remember { mutableStateOf<String?>(null) }
@@ -292,6 +299,15 @@ fun ModalCompletar(
                     bloqueEvaluacionFisio?.let { bloque ->
                         Spacer(Modifier.height(Sania.dim.md))
                         bloque(texto)
+                    }
+                    // 🩺 Datos de salud de la ficha, acá mismo (12/12/2026): sin salir a la ficha.
+                    if (verClinico) cita.pacienteId?.let { pid -> DatosSaludEnCierre(pid, cita.pacienteNombre) }
+                    planDeCita?.let { (textoPlan, abrirPlan) ->
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = Sania.dim.md).clip(RoundedCornerShape(Sania.shape.sm.dp))
+                                .border(1.dp, c.navy, RoundedCornerShape(Sania.shape.sm.dp))
+                                .clickable { abrirPlan() }.padding(horizontal = 12.dp, vertical = 11.dp),
+                        ) { Text(textoPlan, color = c.navy, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     }
                 } else if (psicoSesion) {
                     pe.saniape.app.ui.clinica.psico.EvolucionSesionCampos(mejorias) { mejorias = it }
@@ -667,7 +683,7 @@ fun ConfirmacionAccion(
  * sesión, que pasa a "Reprogramada" — igual que el menú ⋯ de la ficha web).
  * El cupo lo valida el servidor: si no hay, el modal sigue abierto para elegir otra hora.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ModalEditarCita(
     cita: CitaStaff,
@@ -676,7 +692,8 @@ fun ModalEditarCita(
     profesionales: List<pe.saniape.app.data.staff.TerapeutaRef>? = null,
     guardando: Boolean = false,
     onCancelar: () -> Unit,
-    onGuardar: (fecha: String, hora: String, terapeutaId: String?, motivo: String?) -> Unit,
+    /** [duracion] = minutos nuevos, o null si no se tocó. */
+    onGuardar: (fecha: String, hora: String, terapeutaId: String?, motivo: String?, duracion: Int?) -> Unit,
 ) {
     val c = Sania.colors
     var fecha by remember { mutableStateOf(cita.fecha) }
@@ -688,7 +705,11 @@ fun ModalEditarCita(
     val esSesion = cita.tipo == "Sesión"
     val cambiaHorario = fecha != cita.fecha || hora != cita.hora.take(5)
     val cambiaProfesional = terapeutaId != null && terapeutaId != cita.terapeutaId
-    val hayCambios = cambiaHorario || cambiaProfesional
+    // ⏱ Duración (12/12/2026): en la web se estira el bloque; acá se elige.
+    val ofreceDuracion = pe.saniape.app.data.staff.puedeCambiarDuracion(cita.estado)
+    var duracion by remember { mutableStateOf(cita.duracion?.takeIf { it > 0 }) }
+    val cambiaDuracion = ofreceDuracion && duracion != null && duracion != cita.duracion
+    val hayCambios = cambiaHorario || cambiaProfesional || cambiaDuracion
 
     if (mostrarFecha) {
         // Abre en la fecha que ya tiene el campo, no en hoy.
@@ -736,6 +757,29 @@ fun ModalEditarCita(
                     ahora = { a -> fecha = a.fecha; hora = a.hora },
                     zonaAhora = pe.saniape.app.ui.componentes.zonaParaAhora(cita.sedeId),
                 ) { mostrarHora = true }
+                if (ofreceDuracion) {
+                    Spacer(Modifier.height(Sania.dim.md))
+                    Text("Duración", color = c.textoSuave, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        pe.saniape.app.data.staff.opcionesDuracion(cita.duracion ?: 0, listOf(15, 20, 30, 45, 60, 90, 120)).forEach { m ->
+                            val sel = duracion == m
+                            Box(
+                                Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp))
+                                    .background(if (sel) c.navy else c.superficie)
+                                    .border(1.dp, if (sel) c.navy else c.borde, RoundedCornerShape(Sania.shape.pill.dp))
+                                    .clickable(enabled = !guardando) { duracion = m }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(pe.saniape.app.data.staff.textoDuracionCita(m),
+                                    color = if (sel) c.sobreNavy else c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
                 if (profesionales != null && profesionales.isNotEmpty()) {
                     Spacer(Modifier.height(Sania.dim.md))
                     Text("Profesional", color = c.textoSuave, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -756,7 +800,7 @@ fun ModalEditarCita(
         confirmButton = {
             TextButton(
                 enabled = hayCambios && !guardando,
-                onClick = { onGuardar(fecha, hora, terapeutaId.takeIf { cambiaProfesional }, motivo.trim().ifBlank { null }) },
+                onClick = { onGuardar(fecha, hora, terapeutaId.takeIf { cambiaProfesional }, motivo.trim().ifBlank { null }, duracion.takeIf { cambiaDuracion }) },
             ) {
                 Text(if (guardando) "Guardando…" else "Guardar cambios",
                     color = if (hayCambios && !guardando) c.navy else c.textoSuave, fontWeight = FontWeight.Bold)

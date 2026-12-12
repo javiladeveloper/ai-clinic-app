@@ -1332,6 +1332,47 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
         cargarMediosPago(nuevas)
         cargarRecetasVinculadas(nuevas)
         cargarEvoluciones(nuevas)
+        cargarPlanesYFirmas(nuevas)
+    }
+
+    /**
+     * 🧾 El plan de la doctora ligado a cada cita y ✍ el consentimiento que le falta
+     * firmar al paciente según su servicio (12/12/2026, como la agenda web). Dos
+     * lecturas en segundo plano por lista cargada; un fallo deja los mapas vacíos
+     * (la tarjeta de siempre): nunca bloquean la agenda.
+     */
+    var planesPorCita by mutableStateOf<Map<String, pe.saniape.app.data.staff.ResumenPlanCita>>(emptyMap()); private set
+    var faltaFirmarPorCita by mutableStateOf<Map<String, List<pe.saniape.app.data.staff.ConsentimientoPendiente>>>(emptyMap()); private set
+    private var planesJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * 🗺 «Armar el plan» dentro de «Completar evaluación»: cita de ESTÉTICA, con el
+     * plan de presupuestos y permiso para armarlos (como `careta` de /citas web).
+     */
+    fun ofrecePlanEnEvaluacion(cita: CitaStaff): Boolean =
+        cita.pacienteId != null && ctx.can("presupuestos") &&
+            pe.saniape.app.data.staff.puedeArmarPresupuesto { ctx.puede(it) } &&
+            pe.saniape.app.data.staff.citaEsEstetica(ctx.mapaEstetica, cita.especialidadId, cita.especialidadServicioId,
+                cita.terapeutaId?.let { espsPorTerapeuta[it] })
+
+    private fun cargarPlanesYFirmas(nuevas: List<CitaStaff>) {
+        planesJob?.cancel()
+        val vivas = nuevas.filter { it.estado != "Cancelada" }.map { it.id }
+        planesPorCita = planesPorCita.filterKeys { it in vivas }
+        faltaFirmarPorCita = faltaFirmarPorCita.filterKeys { it in vivas }
+        if (vivas.isEmpty()) return
+        val vePlanes = ctx.can("presupuestos") && pe.saniape.app.data.staff.puedeVerPresupuestos { ctx.puede(it) }
+        val porAtender = nuevas.filter { it.estado == "Pendiente" || it.estado == "Confirmada" }.map { it.id }
+        planesJob = viewModelScope.launch {
+            if (vePlanes) {
+                val (porCita, vendidos) = pe.saniape.app.data.staff.PresupuestosRepo.deCitas(vivas)
+                planesPorCita = porCita.mapNotNull { (citaId, planes) ->
+                    pe.saniape.app.data.staff.resumenPlanDeCita(planes, vendidos)?.let { citaId to it }
+                }.toMap()
+            }
+            faltaFirmarPorCita = if (porAtender.isEmpty()) emptyMap()
+                else pe.saniape.app.data.staff.CitaExtrasRepo.consentimientosQueFaltan(porAtender)
+        }
     }
 
     /**
@@ -1969,12 +2010,32 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
     fun reprogramar(
         cita: CitaStaff, fecha: String, hora: String,
         terapeutaId: String? = null, motivo: String? = null,
+        /** ⏱ Nueva duración en minutos; null = no cambia. Va por su propio endpoint. */
+        duracion: Int? = null,
         onFin: (Boolean) -> Unit,
     ) {
         if (accionando) return
         viewModelScope.launch {
             accionando = true
+            val mueve = fecha != cita.fecha || hora.take(5) != cita.hora.take(5) || terapeutaId != null
+            // Solo la duración: no se toca la hora (ni la sesión, ni se avisa al paciente).
+            if (!mueve && duracion != null) {
+                val d = AgendaRepo.cambiarDuracion(cita.id, duracion)
+                if (d.registrada) {
+                    recargarCitas()
+                    if (!d.encolada) pe.saniape.app.ui.Toaster.exito("Duración actualizada")
+                } else pe.saniape.app.ui.Toaster.error(d.rechazo?.error ?: "No se pudo cambiar la duración")
+                accionando = false
+                onFin(d.registrada)
+                return@launch
+            }
             val r = AgendaRepo.reprogramar(cita.id, fecha, hora, terapeutaId = terapeutaId, motivo = motivo)
+            // Movida y además con otra duración: la duración va después (en su nueva hora).
+            if (r.registrada && duracion != null) {
+                val d = AgendaRepo.cambiarDuracion(cita.id, duracion)
+                if (!d.registrada) pe.saniape.app.ui.Toaster.error(
+                    "La cita se movió, pero la duración no cambió: " + (d.rechazo?.error ?: "inténtalo de nuevo"))
+            }
             if (r.registrada) {
                 // Recarga PARCIAL: solo lo que cambia (citas + banners), no toda la agenda.
                 recargarCitas()

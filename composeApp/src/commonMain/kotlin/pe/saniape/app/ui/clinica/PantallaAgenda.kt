@@ -263,6 +263,9 @@ fun PantallaAgenda(
     // 🧾 "Arma un presupuesto" (formulario de crear plan): la ficha abre el editor nuevo vinculado a la cita.
     var fichaPresupuestoCita by remember { mutableStateOf<String?>(null) }
     var fichaPresupuesto by remember { mutableStateOf(false) }
+    var fichaPresupuestosVer by remember { mutableStateOf(false) }
+    // 🗺 El plan de la doctora armado encima de «Completar evaluación».
+    var planDeCita by remember { mutableStateOf<CitaStaff?>(null) }
     // La ficha se abre en 😁 Ortodoncia con el control vinculado a la cita.
     var fichaOrtodoncia by remember { mutableStateOf<pe.saniape.app.ui.clinica.ortodoncia.AperturaOrtodoncia?>(null) }
     // 🦶 "Evaluar el pie": la ficha en la pestaña del pie con una evaluación nueva vinculada a la cita.
@@ -387,6 +390,21 @@ fun PantallaAgenda(
             }
             fichaPresupuestoCita = citaId
             fichaPresupuesto = true
+            fichaPaciente = pac
+        }
+    }
+    /** 🧾 El chip del plan en la tarjeta: a la ficha en la pestaña 🧾, sin abrir un presupuesto nuevo. */
+    fun abrirFichaPresupuestos(pacienteId: String) {
+        if (cargandoFicha) return
+        cargandoFicha = true
+        scope.launch {
+            val pac = runCatching { PacientesRepo.porId(pacienteId) }.getOrNull()
+            cargandoFicha = false
+            if (pac == null) {
+                pe.saniape.app.ui.Toaster.error("No se pudo abrir la ficha. Revisa tu conexión.")
+                return@launch
+            }
+            fichaPresupuestosVer = true
             fichaPaciente = pac
         }
     }
@@ -1234,6 +1252,9 @@ fun PantallaAgenda(
                                 recetaVinculada = vm.recetasPorCita[cita.id]?.let {
                                     pe.saniape.app.data.staff.etiquetaRecetaVinculada(it)
                                 },
+                                chipPlan = vm.planesPorCita[cita.id],
+                                onPlan = { cita.pacienteId?.let { abrirFichaPresupuestos(it) } },
+                                faltaFirmar = vm.faltaFirmarPorCita[cita.id]?.let { pe.saniape.app.data.staff.textoFaltaFirmar(it) },
                                 nutricion = vm.nutricionEnTarjeta(cita),
                                 embarazo = vm.embarazoEnTarjeta(cita),
                                 pedidos = vm.pedidosPorCita[cita.id],
@@ -1622,6 +1643,11 @@ fun PantallaAgenda(
             val dejarEjercicios = remember(cita.id) { mutableStateOf(false) }
             val ofreceEjercicios = verHc && vm.esFisio(cita) && ctx.puede("sesiones") && cita.pacienteId != null
             ModalCompletar(
+                planDeCita = if (vm.ofrecePlanEnEvaluacion(cita)) (
+                    (vm.planesPorCita[cita.id]?.takeIf { it.pendiente }?.let { "${it.texto} — ver o editar" }
+                        ?: if (vm.planesPorCita[cita.id] != null) "🗺 Armar otro plan en la careta" else "🗺 Armar el plan en la careta")
+                        to { planDeCita = cita }
+                ) else null,
                 fotosSesion = if (conFotos) fotosSesion else null,
                 dejarEjercicios = if (ofreceEjercicios) dejarEjercicios else null,
                 escalas = if (verHc && ctx.can("escalas") && cita.pacienteId != null) escalasCierre else null,
@@ -1760,8 +1786,8 @@ fun PantallaAgenda(
             guardando = vm.accionando,
             onCancelar = { editar = null },
             // Solo se cierra si quedó registrado: "sin cupo" deja elegir otra hora ahí mismo.
-            onGuardar = { fecha, hora, terId, motivo ->
-                vm.reprogramar(cita, fecha, hora, terapeutaId = terId, motivo = motivo) { ok -> if (ok) editar = null }
+            onGuardar = { fecha, hora, terId, motivo, duracion ->
+                vm.reprogramar(cita, fecha, hora, terapeutaId = terId, motivo = motivo, duracion = duracion) { ok -> if (ok) editar = null }
             },
         )
     }
@@ -2118,6 +2144,7 @@ fun PantallaAgenda(
             onNotasGuardadas = { vm.refrescar() },
             puedeEditarVideollamada = ctx.puede("citas") || ctx.puede("agendar") || ctx.puede("sesiones"),
             onVideollamadaCambiada = { vm.refrescar() },
+            avisaConsentimiento = true,
             atencionDirecta = when (vm.atencionDirectaDe(cita)) {
                 pe.saniape.app.data.staff.OfertaAtencionDirecta.ATENDER -> "▶ Atender" to false
                 pe.saniape.app.data.staff.OfertaAtencionDirecta.EVOLUCION -> pe.saniape.app.data.staff.botonEvolucionCita(
@@ -2496,6 +2523,12 @@ fun PantallaAgenda(
             pe.saniape.app.ui.clinica.agenda.PantallaCobrosHoy(vm.hoy, if (vm.fechaSel == vm.hoy) vm.citas else emptyList()) { verCobrosHoy = false }
         }
     }
+    planDeCita?.let { cita ->
+        pe.saniape.app.ui.clinica.presupuestos.PlanDeCita(ctx, cita, careta = true) { guardado ->
+            planDeCita = null
+            if (guardado) vm.refrescar()
+        }
+    }
     if (cerrandoCaja) {
         Box(Modifier.fillMaxSize().background(c.fondo)) {
             pe.saniape.app.ui.clinica.finanzas.PantallaCerrarMiCaja(ctx) { cerrandoCaja = false }
@@ -2505,7 +2538,7 @@ fun PantallaAgenda(
         Box(Modifier.fillMaxSize().background(c.fondo)) {
             pe.saniape.app.tutoriales.PantallaTutorial("Ficha") { PantallaFichaPaciente(
                 ctx = ctx, pacienteInicial = pac,
-                onCerrar = { fichaPaciente = null; fichaEjercicios = null; fichaNutricion = null; fichaEmbarazo = false; fichaEmbarazoCita = null; fichaIndicaciones = null; fichaOrtodoncia = null; fichaPresupuesto = false; fichaPresupuestoCita = null; fichaPie = null; fichaAccionTratamiento = null; fichaAplicacionesCita = null },
+                onCerrar = { fichaPaciente = null; fichaEjercicios = null; fichaNutricion = null; fichaEmbarazo = false; fichaEmbarazoCita = null; fichaIndicaciones = null; fichaOrtodoncia = null; fichaPresupuesto = false; fichaPresupuestosVer = false; fichaPresupuestoCita = null; fichaPie = null; fichaAccionTratamiento = null; fichaAplicacionesCita = null },
                 ejerciciosAlAbrir = fichaEjercicios,
                 nutricionAlAbrir = fichaNutricion,
                 embarazoAlAbrir = fichaEmbarazo,
@@ -2517,6 +2550,7 @@ fun PantallaAgenda(
                 aplicacionesCitaId = fichaAplicacionesCita,
                 presupuestoNuevoCitaId = fichaPresupuestoCita,
                 presupuestoNuevo = fichaPresupuesto,
+                presupuestosAlAbrir = fichaPresupuestosVer,
             ) }
         }
     }

@@ -30,6 +30,8 @@ import pe.saniape.app.data.offline.ResultadoEscritura
 data class LecturaPresupuestos(
     val items: List<Presupuesto>? = null,
     val tratamientos: List<TratDePresupuesto> = emptyList(),
+    /** 🛍 Presupuestos cuyos productos YA se cobraron (hay una venta sin anular). */
+    val vendidos: Set<String> = emptySet(),
     val error: String? = null,
     /** "PLAN_REQUERIDO" → candado de plan (Básico o vencido). */
     val codigo: String? = null,
@@ -115,7 +117,25 @@ object PresupuestosRepo {
         return LecturaPresupuestos(
             items = (o["items"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::presupuestoDeJson) },
             tratamientos = (o["tratamientos"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::tratDePresupuestoDeJson) },
+            vendidos = vendidosDe(o),
         )
+    }
+
+    private fun vendidosDe(o: JsonObject): Set<String> = (o["ventas"] as? JsonArray).orEmpty()
+        .mapNotNull { ((it as? JsonObject)?.get("presupuesto_id") as? JsonPrimitive)?.contentOrNull?.takeIf { id -> id.isNotBlank() && id != "null" } }.toSet()
+
+    /**
+     * 🧾 Los planes ligados a las citas que la agenda tiene a la vista (sin los
+     * rechazados), agrupados por cita, y cuáles ya cobraron sus productos. Vacío si
+     * no hay red, plan o permiso: la agenda sigue igual, sin chips.
+     */
+    suspend fun deCitas(citaIds: List<String>): Pair<Map<String, List<Presupuesto>>, Set<String>> {
+        val ids = citaIds.distinct().take(200)
+        if (ids.isEmpty()) return emptyMap<String, List<Presupuesto>>() to emptySet()
+        val (o, _) = leer(mapOf("citas" to ids.joinToString(",")))
+        if (o == null) return emptyMap<String, List<Presupuesto>>() to emptySet()
+        val planes = (o["items"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::presupuestoDeJson) }
+        return planes.filter { it.citaId != null }.groupBy { it.citaId!! } to vendidosDe(o)
     }
 
     /** Pendientes de la clínica (enviados, vencidos y aceptados sin convertir), con su paciente. */
@@ -163,11 +183,29 @@ object PresupuestosRepo {
      * enviar · aceptar (con [updatedAt] OBLIGATORIO: 409 CAMBIO si otro lo editó) ·
      * rechazar (+ motivo) · reabrir · recordado.
      */
-    suspend fun accion(id: String, accion: String, motivo: String? = null, updatedAt: String? = null): ResultadoEscritura =
+    suspend fun accion(
+        id: String, accion: String, motivo: String? = null, updatedAt: String? = null,
+        /** ✂️ Al aceptar: las líneas que el paciente SÍ lleva (null = todo). Lo demás queda pendiente. */
+        claves: List<String>? = null,
+        /** 🤝 Al aceptar: el precio que recepción cerró por esas líneas (null = el propuesto). */
+        totalFinal: Double? = null,
+    ): ResultadoEscritura =
         enviar(HttpMethod.Post, "$RUTA/accion", buildJsonObject {
             put("id", id); put("accion", accion)
             if (!motivo.isNullOrBlank()) put("motivo", motivo.trim().take(LimitesPresupuesto.MOTIVO))
             if (updatedAt != null) put("updatedAt", updatedAt)
+            if (claves != null) put("claves", kotlinx.serialization.json.JsonArray(claves.map { JsonPrimitive(it) }))
+            if (totalFinal != null) put("totalFinal", totalFinal)
+        })
+
+    /**
+     * 🛍 Cobra y entrega los productos de un presupuesto aceptado (el carrito de
+     * siempre, POST /api/staff/venta/registrar con `presupuestoId`): lo que se cobra
+     * lo dice el presupuesto y solo una vez (`yaVendido` si ya estaba).
+     */
+    suspend fun venderProductos(presupuestoId: String, metodo: String): ResultadoEscritura =
+        enviar(HttpMethod.Post, "/api/staff/venta/registrar", buildJsonObject {
+            put("presupuestoId", presupuestoId); put("metodo", metodo)
         })
 
     /** Un tratamiento por ítem (idempotente). 409 PARCIAL trae lo que sí quedó en `tratamientos`. */
