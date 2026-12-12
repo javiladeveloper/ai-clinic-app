@@ -1,0 +1,3 @@
+Si una consulta está en solo lectura, ahora lo dice claro.
+---
+• 🔒 Cuando no puedes escribir en una consulta, el aviso queda siempre a la vista y te dice cómo resolverlo: entrar con tu usuario de profesional o pedir que lo vinculen en Equipo.
