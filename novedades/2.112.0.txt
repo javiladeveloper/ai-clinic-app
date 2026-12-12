@@ -1,0 +1,8 @@
+El plan de tratamiento se cierra desde la agenda, y el Inicio te dice cómo va el día.
+---
+• 📊 Inicio: cuántos se atendieron, cuántos faltan, quién no vino, quién reprogramó y quién canceló.
+• 🧾 Plan de tratamiento: el paciente puede llevar solo una parte (lo demás queda pendiente) y recepción cierra el precio final.
+• 🛍 Productos del plan: cóbralos y entrégalos, o marca «Ya no los lleva».
+• ✍ La cita avisa si falta firmar un consentimiento y lo pides ahí mismo por WhatsApp o QR.
+• 🩺 Al completar la evaluación completas los datos de salud sin salir a la ficha; en estética, armas el plan en la careta ahí mismo.
+• ⏱ Al editar una cita eliges cuánto dura.
