@@ -183,4 +183,11 @@ class AtencionDirectaTest {
         assertEquals("📝 Evolución · Ana", tituloAtencionDirecta(false, true, "Ana"))
         assertEquals("📝 Anotar evolución · Paciente", tituloAtencionDirecta(false, false, null))
     }
+
+    // 12/12/2026, Centro OMER: «no sale el teclado» era una consulta en solo lectura.
+    @Test fun elAvisoDeSoloLecturaDiceQueNoSePuedeEscribirYComoArreglarlo() {
+        assertTrue(SOLO_LECTURA_SIN_ATENDER.contains("no puedes escribir"))
+        assertTrue(SOLO_LECTURA_SIN_ATENDER.contains("vincul"))
+        assertTrue(SOLO_LECTURA_SIN_ATENDER.contains("Equipo"))
+    }
 }

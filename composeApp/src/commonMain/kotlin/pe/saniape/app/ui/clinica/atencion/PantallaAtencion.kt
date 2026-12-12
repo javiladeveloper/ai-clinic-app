@@ -244,6 +244,14 @@ private fun ColumnScope.ContenidoAtencion(
         onOdontograma = { onOdontograma(d.cita.id) },
     )
 
+    // 🔒 Solo lectura SIEMPRE a la vista (12/12/2026, Centro OMER): el aviso iba dentro
+    // del scroll y, al bajar a los campos, la doctora veía cajas grises que no abrían el
+    // teclado y creyó que la app fallaba. Fijo, fuera del scroll, en todos los pasos.
+    if (soloLectura) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = Sania.dim.lg).padding(top = Sania.dim.sm)) {
+            Aviso("🔒 " + textoSoloLectura(d), c.texto, c.pendBg, negrita = true)
+        }
+    }
     val cuerpo = rememberScrollState()
     // Cada paso empieza arriba.
     LaunchedEffect(vm.paso) { cuerpo.scrollTo(0) }
@@ -252,10 +260,6 @@ private fun ColumnScope.ContenidoAtencion(
             .padding(horizontal = Sania.dim.lg, vertical = Sania.dim.md),
     ) {
         FilaEstado(d, soloLectura = soloLectura, guardando = vm.guardando, sucio = vm.sucio)
-        if (soloLectura) {
-            Spacer(Modifier.height(Sania.dim.sm))
-            Aviso(textoSoloLectura(d), c.textoSuave, c.chipBg)
-        }
         // ⚠ Fototipo y contraindicaciones del paciente, a la vista mientras se atiende (24/11/2026).
         run {
             val pid = d.cita.paciente_id ?: d.cita.paciente?.id
@@ -454,7 +458,7 @@ internal fun diagnosticoParaReceta(dx: List<pe.saniape.app.data.staff.Diagnostic
 /** Aviso de solo lectura, con el motivo (como la web). */
 @androidx.compose.runtime.Composable
 private fun textoSoloLectura(d: DatosConsultaApp): String = when {
-    !d.flags.puedeAtender -> "Solo lectura: solo el profesional que atiende puede editar."
+    !d.flags.puedeAtender -> pe.saniape.app.data.staff.SOLO_LECTURA_SIN_ATENDER
     d.cita.paciente?.estado == "Inactivo" -> "Solo lectura: el ${LocalTerminologiaPaciente.current.paciente} está dado de baja."
     else -> "Solo lectura."
 }

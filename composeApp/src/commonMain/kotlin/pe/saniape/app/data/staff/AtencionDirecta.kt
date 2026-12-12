@@ -332,3 +332,12 @@ fun camposEvolucionAnterior(e: EvolucionSesionPsico): List<Pair<String, String>>
         "Tareas e indicaciones" to e.tareas,
         "Plan para la próxima sesión" to e.plan,
     ).filter { it.second.isNotBlank() }
+
+/**
+ * Por qué no se puede escribir la consulta (12/12/2026, Centro OMER). La doctora entró
+ * con un usuario que no estaba vinculado a su ficha de profesional: los campos salían
+ * bloqueados y pensó que no aparecía el teclado. El aviso dice qué pasa y cómo se arregla.
+ */
+const val SOLO_LECTURA_SIN_ATENDER: String =
+    "Solo lectura: no puedes escribir en esta consulta. Tu usuario no está vinculado a un " +
+        "profesional que atienda aquí. Entra con tu usuario de profesional o pide al administrador que lo vincule en Equipo."
