@@ -289,4 +289,22 @@ class ComisionesReglasTest {
         assertEquals(JsonNull, b["terapeutaId"])
         assertEquals("2026-09", (b["periodo"] as JsonPrimitive).content)
     }
+
+    @Test
+    fun porSesionesAtendidasNoSePierdeAlEditarYNuncaSaleSola() {
+        // OMER 13/12: el médico cobra su % solo de las sesiones que atiende.
+        val p = EsquemaComision(id = "pl1", nombre = "Médicos", tipo = "porcentaje", unidad = "sesiones", porcentaje = 50.0)
+        val f = FormEsquema.desde(p).copy(asignados = listOf("med"), ajustes = mapOf("med" to AjusteForm(liquidacion = "egreso")),
+            minSes = "10", montoPaq = "1000")
+        assertTrue(f.porSesiones)
+        assertFalse(f.cuentaPaquetes)
+        val b = R.cuerpoGuardar(f, null)
+        assertEquals("sesiones", (b["unidad"] as JsonPrimitive).content)
+        assertEquals("true", (b["conoceSesiones"] as JsonPrimitive).content)
+        assertEquals(JsonNull, b["minSesiones"])
+        assertEquals(JsonNull, b["montoPaquete"])
+        val aj = (b["ajustes"] as JsonObject)["med"] as JsonObject
+        assertEquals("aprobar", (aj["liquidacion"] as JsonPrimitive).content)
+        assertEquals("Sesiones que atiende · cada mes", R.subtituloEsquema(p))
+    }
 }
