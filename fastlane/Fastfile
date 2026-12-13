@@ -256,6 +256,10 @@ platform :ios do
       release_notes: { "default" => notas },
       submit_for_review: true,
       automatic_release: true,
+      # Si la versión anterior sigue «Esperando revisión», Apple no deja
+      # cambiarle el build ("pre-release build could not be added"). La nueva
+      # trae todo lo de la anterior: se retira de revisión y se envía esta.
+      reject_if_possible: true,
       force: true,
       run_precheck_before_submit: false,
       precheck_include_in_app_purchases: false,
