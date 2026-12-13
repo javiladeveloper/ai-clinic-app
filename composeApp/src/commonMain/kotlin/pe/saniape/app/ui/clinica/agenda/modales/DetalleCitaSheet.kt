@@ -131,6 +131,8 @@ fun DetalleCitaSheet(
         cargando = false
     }
 
+    // Solo quien edita la cita (el mismo permiso que las observaciones).
+    val recordatorioDirecto = pe.saniape.app.ui.clinica.agenda.componentes.recordarRecordatorioDirecto(puedeEditarNotas)
     val bloques = bloquesDetalleCita(cita.tipo, flujo.esCitaQueEvalua(cita.tipo), datos, verClinico)
 
     AlertDialog(
@@ -180,6 +182,11 @@ fun DetalleCitaSheet(
                 Dato("Con", cita.terapeutaNombre ?: "Sin profesional asignado",
                     suave = cita.terapeutaNombre == null)
                 cita.procedimiento?.takeIf { it.isNotBlank() }?.let { Dato("Servicio", it) }
+                // 📲 Recordatorio con botones desde el WhatsApp de la clínica (12/12/2026, como la web).
+                if (recordatorioDirecto && (cita.estado == "Pendiente" || cita.estado == "Confirmada") &&
+                    !cita.pacienteTelefono.isNullOrBlank()) {
+                    pe.saniape.app.ui.clinica.agenda.componentes.BotonRecordatorio(cita.id, Modifier.padding(vertical = 6.dp))
+                }
                 // 🏷️ De dónde vino la cita (24/11/2026): Sani, la web o un teleoperador.
                 pe.saniape.app.data.staff.origenDeCita(cita.origen, cita.agendadaPor, pe.saniape.app.data.staff.TeleoperadoresRepo.mapa)
                     ?.let { Dato("Origen", it.texto + " · " + it.detalle) }

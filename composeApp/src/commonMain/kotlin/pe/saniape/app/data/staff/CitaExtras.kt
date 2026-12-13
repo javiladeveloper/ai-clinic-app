@@ -188,3 +188,67 @@ object CitaExtrasRepo {
         }
     }
 }
+
+// ── 📲 Recordatorio con botones desde el WhatsApp de la clínica ──────────────
+// Gemelo de components/citas/BotonRecordatorio.tsx (12/12/2026, Jonathan: «debe
+// estar para todas las clínicas»). Con el número de la clínica conectado, recepción
+// manda el recordatorio de UNA cita con «Sí, asistiré / No podré ir / Reprogramar»;
+// si el paciente toca «Sí», la cita se confirma sola. Sin número propio no se
+// ofrece: queda el 💬 de siempre. GET/POST /api/staff/cita/recordatorio.
+
+sealed interface ResultadoRecordatorio {
+    /** `botones`: salió con la plantilla de botones; `yaEnviado`: salió hace un momento. */
+    data class Ok(val botones: Boolean, val yaEnviado: Boolean) : ResultadoRecordatorio
+    data class Error(val mensaje: String) : ResultadoRecordatorio
+}
+
+/** El aviso al personal tras enviar (mismo texto que la web). */
+fun textoRecordatorioEnviado(r: ResultadoRecordatorio.Ok): String = when {
+    r.yaEnviado -> "Ya se le envió hace un momento"
+    r.botones -> "Recordatorio enviado con sus botones: si toca «Sí, asistiré», la cita se confirma sola"
+    else -> "Recordatorio enviado al WhatsApp del paciente"
+}
+
+fun resultadoRecordatorioDeJson(status: Int, cuerpo: String): ResultadoRecordatorio {
+    val o = runCatching { Json.parseToJsonElement(cuerpo).jsonObject }.getOrNull()
+    fun bool(k: String) = (o?.get(k) as? JsonPrimitive)?.contentOrNull == "true"
+    if (status in 200..299) return ResultadoRecordatorio.Ok(botones = bool("botones"), yaEnviado = bool("yaEnviado"))
+    return ResultadoRecordatorio.Error(mensajeError(cuerpo) ?: when (status) {
+        401 -> "Tu sesión expiró. Vuelve a entrar."
+        403 -> "No tienes permiso para las citas."
+        else -> "No se pudo enviar el recordatorio."
+    })
+}
+
+object RecordatorioRepo {
+    private val http by lazy { crearHttpClient() }
+    private suspend fun token(): String? = Supabase.client.auth.currentSessionOrNull()?.accessToken
+    // Una lectura por sesión de la app: conectar el número no cambia minuto a minuto.
+    private var disponibleCache: Boolean? = null
+
+    /** ¿La clínica puede mandar el recordatorio por su WhatsApp? Sin red o sin número → false. */
+    suspend fun disponible(): Boolean {
+        disponibleCache?.let { return it }
+        val tk = token() ?: return false
+        return try {
+            val r = http.get("${Supabase.SITE_URL}/api/staff/cita/recordatorio") { header("Authorization", "Bearer $tk") }
+            val o = runCatching { Json.parseToJsonElement(r.bodyAsText()).jsonObject }.getOrNull()
+            val si = r.status.value in 200..299 && (o?.get("disponible") as? JsonPrimitive)?.contentOrNull == "true"
+            si.also { disponibleCache = it }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (_: Exception) { false }
+    }
+
+    suspend fun enviar(citaId: String): ResultadoRecordatorio {
+        val tk = token() ?: return ResultadoRecordatorio.Error("Tu sesión expiró. Vuelve a entrar.")
+        return try {
+            val r = http.post("${Supabase.SITE_URL}/api/staff/cita/recordatorio") {
+                header("Authorization", "Bearer $tk")
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put("citaId", citaId) }.toString())
+            }
+            resultadoRecordatorioDeJson(r.status.value, r.bodyAsText())
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (_: Exception) {
+            ResultadoRecordatorio.Error("Sin conexión: no se envió el recordatorio.")
+        }
+    }
+}

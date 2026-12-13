@@ -48,7 +48,9 @@ import pe.saniape.app.ui.theme.Sania
  * 📋 Confirmar las de mañana (07/12/2026, gemelo de components/citas/ConfirmarManana.tsx):
  * solo las que faltan, la de más riesgo arriba. Cada fila: 💬 Escribir (el WhatsApp ya
  * escrito de la cita) o 📞, y «✓ Confirmó». La lista no se reordena: lo confirmado queda
- * en su lugar, en verde.
+ * en su lugar, en verde. Con el WhatsApp de la clínica conectado, en vez de 💬 va
+ * 📲 Recordatorio: le llega con «Sí, asistiré / No podré ir / Reprogramar» y el «Sí»
+ * confirma la cita solo (12/12/2026).
  */
 @Composable
 fun PantallaConfirmarManana(filas: List<CitaManana>, flujo: FlujoClinica, onCerrar: () -> Unit) {
@@ -61,6 +63,7 @@ fun PantallaConfirmarManana(filas: List<CitaManana>, flujo: FlujoClinica, onCerr
     var enviando by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val total = filas.size
+    val directo = pe.saniape.app.ui.clinica.agenda.componentes.recordarRecordatorioDirecto()
     Surface(color = c.fondo, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().background(c.navyDark).padding(horizontal = Sania.dim.xl, vertical = Sania.dim.lg)) {
@@ -111,7 +114,9 @@ fun PantallaConfirmarManana(filas: List<CitaManana>, flujo: FlujoClinica, onCerr
                                 Text("sin teléfono", color = c.textoSuave, fontSize = 12.sp)
                             } else {
                                 val escrita = cita.id in escritas
-                                Boton(if (escrita) "💬 Escrito" else "💬 Escribir", Color(0xFF128C7E)) {
+                                // 📲 Desde el número de la clínica, con botones (si lo tiene conectado).
+                                if (directo) pe.saniape.app.ui.clinica.agenda.componentes.BotonRecordatorio(cita.id)
+                                else Boton(if (escrita) "💬 Escrito" else "💬 Escribir", Color(0xFF128C7E)) {
                                     val n = pe.saniape.app.data.staff.numeroWhatsApp(tel, pe.saniape.app.data.staff.paisActivo())
                                     acciones.abrirUrl(pe.saniape.app.ui.urlWhatsApp(n, pe.saniape.app.ui.clinica.agenda.componentes.mensajeWhatsAppDeCita(cita, flujo)))
                                     escritas = escritas + cita.id
