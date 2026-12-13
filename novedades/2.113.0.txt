@@ -1,0 +1,5 @@
+Manda el recordatorio de la cita desde el WhatsApp de tu clínica, con botones.
+---
+• 📲 Recordatorio: en «Confirmar las de mañana» y en el detalle de la cita, le llega al paciente desde el número de tu clínica con «Sí, asistiré», «No podré ir» y «Reprogramar».
+• ✅ Si toca «Sí, asistiré», su cita se confirma sola en la agenda.
+• Solo para clínicas con su WhatsApp conectado; si no, sigue el 💬 de siempre.
