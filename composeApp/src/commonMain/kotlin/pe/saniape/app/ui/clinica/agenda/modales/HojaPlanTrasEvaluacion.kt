@@ -126,6 +126,9 @@ fun HojaPlanTrasEvaluacion(
     val verHc = pe.saniape.app.data.staff.LocalVerHistoriaClinica.current
     val cobra = ctx.puede("pagos")
     val moneda = pe.saniape.app.data.staff.monedaDeFila(cita.sedeId)
+    // Lo que pagó «normal» en esta consulta/evaluación: puede ir como abono del plan (14/12, como la web).
+    val cobroCita = if (cobra) pe.saniape.app.data.staff.cobroDeLaCitaParaPlan(cita.tipo, cita.estado, cita.costo, cita.pagadaAt) else null
+    var usarCobroCita by remember(cita.id) { mutableStateOf(true) }
     val otraMoneda = !pe.saniape.app.data.staff.mismaMonedaQueLaClinica(ctx.moneda, listOf(moneda))
 
     var cargando by remember(cita.id) { mutableStateOf(true) }
@@ -245,6 +248,15 @@ fun HojaPlanTrasEvaluacion(
                 // Creado sin id (cola offline) o a medias: no se ofrece crearlo de nuevo.
                 if (r.creado) onCerrar(true)
                 return@launch
+            }
+            // Primero el cobro de la cita: así el saldo del abono ya lo descuenta.
+            if (cobroCita != null && usarCobroCita) {
+                val rc = pe.saniape.app.data.staff.CobroATratamientoRepo.pasar(cita.id, id, p.nombre, moneda)
+                when {
+                    rc.ok && !rc.repetido -> pe.saniape.app.ui.Toaster.exito(rc.mensaje)
+                    rc.ok || rc.codigo in pe.saniape.app.data.staff.CODIGOS_COBRO_YA_RESUELTO -> Unit
+                    else -> pe.saniape.app.ui.Toaster.error("El plan quedó creado, pero el cobro de la cita no pasó: ${rc.mensaje} Hazlo desde ⋯ de la cita.")
+                }
             }
             if (cobra && montoAbono > 0) {
                 val saldo = if (v.modalidad == MODALIDAD_PAQUETE) PlanTrasEvaluacionRepo.pagadoDe(id)?.let { v.total - it } else null
@@ -452,7 +464,22 @@ fun HojaPlanTrasEvaluacion(
         if (cobra && enSesiones && total > 0) {
             Spacer(Modifier.height(12.dp))
             TarjetaForm(titulo = "¿Deja un abono? (opcional)", icono = "💵") {
-                ChipsCobro(total = total, saldo = null, valor = abono, onElegir = { abono = it }, moneda = moneda, habilitado = !guardando)
+                if (cobroCita != null) {
+                    val tipoCita = (cita.tipo ?: "cita").lowercase()
+                    androidx.compose.foundation.layout.Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !guardando) { usarCobroCita = !usarCobroCita },
+                    ) {
+                        androidx.compose.material3.Checkbox(checked = usarCobroCita, onCheckedChange = { usarCobroCita = it }, enabled = !guardando)
+                        Column {
+                            Text("Usar los ${pe.saniape.app.data.staff.formatearDinero(cobroCita, moneda)} que pagó en la $tipoCita como abono del plan",
+                                color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("La caja no cambia: ese dinero ya entró.", color = c.textoSuave, fontSize = 11.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                ChipsCobro(total = total, saldo = if (cobroCita != null && usarCobroCita) maxOf(0.0, total - cobroCita) else null, valor = abono, onElegir = { abono = it }, moneda = moneda, habilitado = !guardando)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = abono, onValueChange = { t -> abono = t.filter { it.isDigit() || it == '.' || it == ',' }.take(10) },

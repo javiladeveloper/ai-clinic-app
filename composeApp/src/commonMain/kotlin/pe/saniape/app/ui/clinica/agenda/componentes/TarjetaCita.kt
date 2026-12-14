@@ -369,6 +369,9 @@ fun TarjetaCita(
                 ponerPrecio = puedeCobrar && cita.tipo != "Sesión" && (cita.costo ?: 0.0) <= 0 &&
                     cita.estado != "Cancelada" && !pagada,
                 anularCobro = anularCobro && (pagada || cita.abonado > 0),
+                // ➡ Pagó la consulta «normal» y se va a tratar: el cobro pasa al tratamiento (14/12).
+                pasarCobro = puedeCobrar && cita.pacienteId != null &&
+                    pe.saniape.app.data.staff.cobroDeLaCitaParaPlan(cita.tipo, cita.estado, cita.costo, cita.pagadaAt) != null,
                 // 🧾 Comprobante: el recibo del cobro YA hecho, otra vez (gemelo de /citas web).
                 comprobante = pe.saniape.app.data.staff.ofreceComprobanteCita(
                     cita.tipo, cita.costo, cita.pagadaAt, cita.estado, puedeCobrar) ||

@@ -178,6 +178,8 @@ fun PantallaAgenda(
     var cobroVisita by remember { mutableStateOf<CitaStaff?>(null) }
     // "↺ Anular cobro" (cobro dividido, solo Admin): se confirma antes de borrar de caja.
     var anularCobroCita by remember { mutableStateOf<CitaStaff?>(null) }
+    // ➡ La cita cuyo cobro «normal» pasa a un tratamiento (recepción elige cuál).
+    var pasarCobroCita by remember { mutableStateOf<CitaStaff?>(null) }
     // "💲 Poner precio" de una cita sin costo.
     var ponerPrecioCita by remember { mutableStateOf<CitaStaff?>(null) }
     // 💰 del saldo del paquete en una sesión ya atendida (abono al tratamiento).
@@ -899,6 +901,7 @@ fun PantallaAgenda(
                     AccionTarjeta.Atender -> atendiendo = Atendiendo(cita.id)
                     AccionTarjeta.EvaluacionPsico -> evalPsico = cita to kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
                     AccionTarjeta.AnularCobro -> anularCobroCita = cita
+                    AccionTarjeta.PasarCobro -> pasarCobroCita = cita
                     // La sesión se paga en su tratamiento: el recibo es el de ESE pago.
                     AccionTarjeta.Comprobante -> if (cita.tipo == "Sesión") abrirComprobanteSesion(cita)
                         else comprobanteCita = cita
@@ -1955,6 +1958,14 @@ fun PantallaAgenda(
             guardando = vm.accionando,
             onCancelar = { if (!vm.accionando) ponerPrecioCita = null },
             onGuardar = { monto -> vm.ponerPrecio(cita, monto) { ok -> if (ok) ponerPrecioCita = null } },
+        )
+    }
+    pasarCobroCita?.let { cita ->
+        pe.saniape.app.ui.clinica.agenda.modales.DialogoPasarCobro(
+            cita = cita,
+            guardando = vm.accionando,
+            onCancelar = { pasarCobroCita = null },
+            onConfirmar = { tratId, nombre -> vm.pasarCobroATratamiento(cita, tratId, nombre) { ok -> if (ok) pasarCobroCita = null } },
         )
     }
     anularCobroCita?.let { cita ->

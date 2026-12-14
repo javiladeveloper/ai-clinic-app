@@ -1455,6 +1455,30 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
         }
     }
 
+    /**
+     * ➡ Pasa el cobro «normal» de la cita a un tratamiento (14/12, gemelo de /citas
+     * web): lo pagado queda como abono; la caja no cambia. La regla vive en la base.
+     */
+    fun pasarCobroATratamiento(cita: CitaStaff, tratamientoId: String, nombre: String?, onFin: (Boolean) -> Unit = {}) {
+        if (accionando) return
+        viewModelScope.launch {
+            accionando = true
+            val r = pe.saniape.app.ui.conIndicador {
+                pe.saniape.app.data.staff.CobroATratamientoRepo.pasar(
+                    cita.id, tratamientoId, nombre, pe.saniape.app.data.staff.monedaDeFila(cita.sedeId))
+            }
+            if (r.ok) {
+                pe.saniape.app.ui.Toaster.exito(r.mensaje)
+                recargarCitas()
+                recargarBanners()
+            } else {
+                pe.saniape.app.ui.Toaster.error(r.mensaje)
+            }
+            accionando = false
+            onFin(r.ok)
+        }
+    }
+
     fun anularCobro(cita: CitaStaff, onFin: (Boolean) -> Unit = {}) {
         if (accionando) return
         viewModelScope.launch {

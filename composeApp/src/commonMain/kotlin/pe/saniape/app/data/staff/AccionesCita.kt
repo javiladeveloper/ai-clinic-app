@@ -29,6 +29,8 @@ enum class AccionTarjeta {
     AnularCobro,
     /** "🧾 Comprobante": reimprimir el recibo del cobro ya hecho (A4 o ticket 80 mm). */
     Comprobante,
+    /** "➡ Pasar el cobro a un tratamiento": la consulta cobrada normal pasa a ser abono del plan (14/12). */
+    PasarCobro,
     /** "📝 Dar receta / indicaciones" de la cita atendida (o "🖨 Ver" la que ya tiene). */
     Receta,
     /** Nutrición: la ficha en ⚖️ Medidas (formulario abierto, vinculado a la cita) o en 🥗 Plan alimentario. */
@@ -157,6 +159,8 @@ data class EntradaAccionesCita(
     val anularCobro: Boolean = false,
     /** Cita cobrada (no Sesión, con costo, no cancelada) y quien mira tiene 'pagos'. */
     val comprobante: Boolean = false,
+    /** Cita cobrada «normal» (no Sesión, con paciente) y quien mira tiene 'pagos': su cobro puede ir a un tratamiento. */
+    val pasarCobro: Boolean = false,
     /** Texto de "📝 Dar receta / indicaciones" (solo en la cita completada); null = no aplica. */
     val receta: String? = null,
     /** Nutrición: "⚖️ Medidas" y "🥗 Plan alimentario" de la atención. */
@@ -281,6 +285,8 @@ fun accionesCita(e: EntradaAccionesCita): List<AccionCitaItem> {
     if (e.crearTratamiento && estado != "Cancelada") add("🩺 Crear tratamiento", AccionTarjeta.CrearTratamiento, TonoAccion.PURPLE)
     // 🧾 El recibo del cobro ya hecho, junto al dinero (como el menú de /citas web).
     if (e.comprobante) add("🧾 Comprobante", AccionTarjeta.Comprobante, TonoAccion.NAVY)
+    // Pagó la consulta «normal» y luego decidió tratarse: ese dinero pasa a ser abono (como /citas web).
+    if (e.pasarCobro && estado != "Cancelada") add("➡ Pasar el cobro a un tratamiento", AccionTarjeta.PasarCobro, TonoAccion.TEAL)
     // Corregir un cobro dividido es anularlo y volver a cobrar (como la web, solo Admin).
     if (e.anularCobro && estado != "Cancelada") add("↩ Revertir cobro", AccionTarjeta.AnularCobro, TonoAccion.ERROR)
     if (estado != "Cancelada" && estado != "Completada") {
@@ -315,7 +321,7 @@ private val CIERRE = setOf(AccionTarjeta.Completar, AccionTarjeta.Atender, Accio
 /** A qué grupo del menú va cada acción. */
 fun grupoDe(a: AccionTarjeta): GrupoAccion = when (a) {
     AccionTarjeta.Cobrar, AccionTarjeta.AbonarPaquete, AccionTarjeta.PonerPrecio,
-    AccionTarjeta.Comprobante, AccionTarjeta.AnularCobro -> GrupoAccion.COBRO
+    AccionTarjeta.Comprobante, AccionTarjeta.AnularCobro, AccionTarjeta.PasarCobro -> GrupoAccion.COBRO
     AccionTarjeta.Confirmar, AccionTarjeta.Editar, AccionTarjeta.Repetir,
     AccionTarjeta.Revertir, AccionTarjeta.NoVino, AccionTarjeta.CambiarEspecialidad, AccionTarjeta.Cancelar -> GrupoAccion.CITA
     else -> GrupoAccion.ATENCION

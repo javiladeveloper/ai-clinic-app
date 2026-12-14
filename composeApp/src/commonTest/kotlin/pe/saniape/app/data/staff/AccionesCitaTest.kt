@@ -326,6 +326,22 @@ class AccionesCitaTest {
         assertEquals(listOf(AccionTarjeta.Comprobante, AccionTarjeta.AnularCobro), p.menuDe(GrupoAccion.COBRO))
     }
 
+    // ── 14/12: pagó la consulta «normal» y luego se trata: el cobro pasa al tratamiento ──
+
+    @Test
+    fun pasarCobroVaAlMenuDeCobroTrasElComprobante() {
+        val p = planAccionesCita(EntradaAccionesCita(
+            estado = "Completada", tipo = "Evaluación", comprobante = true, pasarCobro = true,
+        ))
+        assertEquals(listOf(AccionTarjeta.Comprobante, AccionTarjeta.PasarCobro), p.menuDe(GrupoAccion.COBRO))
+    }
+
+    @Test
+    fun pasarCobroNoEnLaCancelada() {
+        val p = planAccionesCita(EntradaAccionesCita(estado = "Cancelada", tipo = "Consulta", pasarCobro = true))
+        assertTrue(AccionTarjeta.PasarCobro !in p.menuDe(GrupoAccion.COBRO))
+    }
+
     // ── Cancelada: nada visible, solo «⋯» ──
 
     @Test
