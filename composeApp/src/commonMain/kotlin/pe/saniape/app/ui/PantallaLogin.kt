@@ -41,22 +41,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import pe.saniape.app.auth.AuthStaff
-import pe.saniape.app.auth.recordarAppleAuthLauncher
-import pe.saniape.app.auth.recordarGoogleAuthLauncher
 
 /**
- * Login de Sania con DOS métodos (regla de negocio):
- *  - Pacientes → Google (Credential Manager nativo).
- *  - Clínicas / staff → usuario + contraseña (mismo Supabase Auth que la web).
+ * Login de Sania: SOLO clínicas (usuario + contraseña, mismo Supabase Auth que la web).
+ *
+ * 14/12/2026 — decisión de Jonathan: la app es solo para clínicas. El paciente
+ * entra por la web (saniape.com/portal, con Google); aquí se le dice dónde.
  */
 @Composable
 fun PantallaLogin(onLogueado: () -> Unit) {
     val acciones = recordarAcciones()
-    val launcher = recordarGoogleAuthLauncher()
-    val appleLauncher = recordarAppleAuthLauncher()   // null en Android → sin botón Apple
     val scope = rememberCoroutineScope()
 
-    var modoStaff by remember { mutableStateOf(false) }   // false = paciente (Google)
     var cargando by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf("") }
@@ -74,13 +70,12 @@ fun PantallaLogin(onLogueado: () -> Unit) {
             Text("Sania", color = Navy, fontSize = 36.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text(
-                if (modoStaff) "Acceso para clínicas" else "Portal del paciente",
+                "Acceso para clínicas",
                 color = Navy, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                if (modoStaff) "Ingresa con tu usuario y contraseña."
-                else "Ingresa para ver tus citas y reservar.",
+                "Ingresa con tu usuario y contraseña.",
                 color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center,
             )
 
@@ -94,145 +89,88 @@ fun PantallaLogin(onLogueado: () -> Unit) {
                 )
             }
 
-            if (!modoStaff) {
-                // ── Paciente: Google ──
-                Button(
-                    onClick = {
-                        if (cargando) return@Button
-                        cargando = true; error = null
-                        // La PUERTA elegida manda — y se guarda ANTES de lanzar el login:
-                        // el router reacciona al evento de sesión de Supabase, que puede llegar
-                        // antes que el callback (guardarlo después perdía la carrera y una
-                        // cuenta multi-rol caía en clínica).
-                        pe.saniape.app.data.Preferencias.setModoActivo("paciente")
-                        launcher.lanzar { exito, err ->
-                            cargando = false
-                            if (exito) onLogueado() else error = err
-                        }
-                    },
-                    enabled = !cargando,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Blanco, contentColor = TextoPrincipal),
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) {
-                    if (cargando) {
-                        CircularProgressIndicator(color = Navy, strokeWidth = 2.dp,
-                            modifier = Modifier.height(20.dp).padding(end = 8.dp))
-                        Text("Conectando…", fontWeight = FontWeight.Bold)
-                    } else {
-                        Text("Continuar con Google", fontWeight = FontWeight.Bold)
+            // ── Staff: usuario + contraseña ──
+            // colors explícito: el texto que se escribe DEBE ser oscuro y visible
+            // (el default de Material3 lo dejaba en un gris tenue casi invisible).
+            val coloresCampo = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = TextoPrincipal,
+                unfocusedTextColor = TextoPrincipal,
+                cursorColor = Navy,
+                focusedBorderColor = Navy,
+                unfocusedBorderColor = BorderColor,
+                focusedContainerColor = Blanco,
+                unfocusedContainerColor = Blanco,
+            )
+            OutlinedTextField(
+                value = email, onValueChange = { email = it },
+                placeholder = { Text("Correo", color = Muted) },
+                singleLine = true,
+                colors = coloresCampo,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                // autofill: deja que el gestor de contraseñas del celular ofrezca la
+                // cuenta guardada, en vez de tener que escribirla cada vez.
+                modifier = Modifier.fillMaxWidth().autofill(TipoCampo.USUARIO) { email = it },
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = password, onValueChange = { password = it },
+                placeholder = { Text("Contraseña", color = Muted) },
+                singleLine = true,
+                colors = coloresCampo,
+                // Ojito para ver/ocultar la contraseña (evita errores al tipear).
+                visualTransformation = if (verPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    Text(
+                        text = if (verPassword) "🙈" else "👁",
+                        fontSize = 18.sp,
+                        modifier = Modifier
+                            .clickable { verPassword = !verPassword }
+                            .padding(horizontal = 12.dp),
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth().autofill(TipoCampo.CONTRASENA) { password = it },
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    if (cargando) return@Button
+                    if (email.isBlank() || password.isBlank()) { error = "Completa correo y contraseña"; return@Button }
+                    cargando = true; error = null
+                    // Entró por "Acceso clínicas" → modo clínica (ANTES de lanzar, ver arriba).
+                    pe.saniape.app.data.Preferencias.setModoActivo("clinica")
+                    scope.launch {
+                        val err = AuthStaff.ingresar(email, password)
+                        cargando = false
+                        if (err == null) onLogueado() else error = err
                     }
-                }
-
-                // ── Paciente: Apple (solo iOS; la App Store lo exige junto a Google) ──
-                if (appleLauncher != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            if (cargando) return@Button
-                            cargando = true; error = null
-                            pe.saniape.app.data.Preferencias.setModoActivo("paciente")
-                            appleLauncher.lanzar { exito, err ->
-                                cargando = false
-                                if (exito) onLogueado() else error = err
-                            }
-                        },
-                        enabled = !cargando,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.Black, contentColor = Blanco),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) {
-                        //  renderiza el logo de Apple en dispositivos Apple.
-                        Text("  Continuar con Apple", fontWeight = FontWeight.Bold)
-                    }
-                }
-            } else {
-                // ── Staff: usuario + contraseña ──
-                // colors explícito: el texto que se escribe DEBE ser oscuro y visible
-                // (el default de Material3 lo dejaba en un gris tenue casi invisible).
-                val coloresCampo = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TextoPrincipal,
-                    unfocusedTextColor = TextoPrincipal,
-                    cursorColor = Navy,
-                    focusedBorderColor = Navy,
-                    unfocusedBorderColor = BorderColor,
-                    focusedContainerColor = Blanco,
-                    unfocusedContainerColor = Blanco,
-                )
-                OutlinedTextField(
-                    value = email, onValueChange = { email = it },
-                    placeholder = { Text("Correo", color = Muted) },
-                    singleLine = true,
-                    colors = coloresCampo,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                    // autofill: deja que el gestor de contraseñas del celular ofrezca la
-                    // cuenta guardada, en vez de tener que escribirla cada vez.
-                    modifier = Modifier.fillMaxWidth().autofill(TipoCampo.USUARIO) { email = it },
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = password, onValueChange = { password = it },
-                    placeholder = { Text("Contraseña", color = Muted) },
-                    singleLine = true,
-                    colors = coloresCampo,
-                    // Ojito para ver/ocultar la contraseña (evita errores al tipear).
-                    visualTransformation = if (verPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        Text(
-                            text = if (verPassword) "🙈" else "👁",
-                            fontSize = 18.sp,
-                            modifier = Modifier
-                                .clickable { verPassword = !verPassword }
-                                .padding(horizontal = 12.dp),
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth().autofill(TipoCampo.CONTRASENA) { password = it },
-                )
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        if (cargando) return@Button
-                        if (email.isBlank() || password.isBlank()) { error = "Completa correo y contraseña"; return@Button }
-                        cargando = true; error = null
-                        // Entró por "Acceso clínicas" → modo clínica (ANTES de lanzar, ver arriba).
-                        pe.saniape.app.data.Preferencias.setModoActivo("clinica")
-                        scope.launch {
-                            val err = AuthStaff.ingresar(email, password)
-                            cargando = false
-                            if (err == null) onLogueado() else error = err
-                        }
-                    },
-                    enabled = !cargando,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Navy, contentColor = Blanco),
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) {
-                    if (cargando) {
-                        CircularProgressIndicator(color = Blanco, strokeWidth = 2.dp,
-                            modifier = Modifier.height(20.dp).padding(end = 8.dp))
-                        Text("Ingresando…", fontWeight = FontWeight.Bold)
-                    } else {
-                        Text("Ingresar", fontWeight = FontWeight.Bold)
-                    }
+                },
+                enabled = !cargando,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Navy, contentColor = Blanco),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                if (cargando) {
+                    CircularProgressIndicator(color = Blanco, strokeWidth = 2.dp,
+                        modifier = Modifier.height(20.dp).padding(end = 8.dp))
+                    Text("Ingresando…", fontWeight = FontWeight.Bold)
+                } else {
+                    Text("Ingresar", fontWeight = FontWeight.Bold)
                 }
             }
 
             Spacer(Modifier.height(20.dp))
 
-            // Alternar entre paciente (Google) y clínica (usuario/contraseña).
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (modoStaff) "¿Eres paciente?" else "¿Eres de una clínica?",
-                    color = Muted, fontSize = 13.sp,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (modoStaff) "Entrar con Google" else "Acceso clínicas",
-                    color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { modoStaff = !modoStaff; error = null },
-                )
-            }
+            // El paciente ya no entra por la app: su portal vive en la web. En iOS
+            // va como texto (sin sacar a Safari, mismo criterio que el registro).
+            Text("¿Eres paciente?", color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Text(
+                "Mira tus citas y resultados en saniape.com/portal",
+                color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                modifier = if (pe.saniape.app.data.permiteEnlacesDePago)
+                    Modifier.clickable { acciones.abrirUrl("https://www.saniape.com/portal") }
+                else Modifier,
+            )
 
             // Quien llega desde Play Store SIN cuenta no debe chocar con un muro:
             // el registro de la clínica vive en la web (wizard + prueba de 30 días)

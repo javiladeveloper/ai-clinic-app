@@ -20,7 +20,7 @@ import pe.saniape.app.ui.theme.Sania
 import pe.saniape.app.data.Supabase
 import pe.saniape.app.ui.IntroMarca
 import pe.saniape.app.ui.PantallaLogin
-import pe.saniape.app.ui.PortalConTabs
+import pe.saniape.app.ui.PantallaSoloClinicas
 import pe.saniape.app.ui.Sand
 import pe.saniape.app.ui.TemaSania
 import pe.saniape.app.ui.clinica.ClinicaConTabs
@@ -28,9 +28,10 @@ import pe.saniape.app.ui.clinica.ClinicaConTabs
 /**
  * Raíz de la app:
  *  1) Intro animada de marca (una vez por arranque).
- *  2) Login (Google) si no hay sesión.
- *  3) Según el MODO activo (clínica vs paciente): panel de clínica o portal del paciente.
- *     Una cuenta puede ser staff Y paciente; alterna con botones en "Más".
+ *  2) Login (usuario + contraseña de la clínica) si no hay sesión.
+ *  3) Panel de clínica. La app es SOLO para clínicas (decisión 14/12/2026): una
+ *     sesión de paciente que quedó abierta de antes ve el aviso de usar la web
+ *     (saniape.com/portal) y puede cerrar sesión.
  *
  * [actualizacionDescargando]/[actualizacionLista]/[alInstalarActualizacion] los
  * pone la Activity de Android (ver `ActualizadorFlexible`): mientras Play
@@ -46,10 +47,8 @@ fun App(
     TemaSania {
         var introLista by remember { mutableStateOf(false) }
         var logueado by remember { mutableStateOf<Boolean?>(null) }
-        var nombre by remember { mutableStateOf<String?>(null) }
         // Roles del usuario (de app_metadata).
         var tieneClinica by remember { mutableStateOf(false) }
-        var tienePortal by remember { mutableStateOf(false) }
         // Modo activo: "clinica" | "paciente". Se decide al loguear.
         var modo by remember { mutableStateOf<String?>(null) }
         val scope = rememberCoroutineScope()
@@ -122,16 +121,11 @@ fun App(
                 when (status) {
                     is SessionStatus.Authenticated -> {
                         val u = status.session.user
-                        nombre = (u?.userMetadata?.get("full_name")
-                            ?: u?.userMetadata?.get("name"))?.toString()?.trim('"')
-                            ?: u?.email
                         // Roles desde app_metadata (con fallback al claim legacy 'tipo').
                         val meta = u?.appMetadata
                         val tipo = meta?.get("tipo")?.jsonPrimitive?.contentOrNull()
                         val tc = meta?.get("tieneClinica")?.jsonPrimitive?.booleanOrNull
-                        val tp = meta?.get("tienePortal")?.jsonPrimitive?.booleanOrNull
                         tieneClinica = tc ?: (tipo != null && tipo != "paciente")
-                        tienePortal = tp ?: (tipo == "paciente")
 
                         // La PUERTA por la que entró manda: si el login fue por "clínicas"
                         // (usuario+contraseña), respetamos ese modo aunque app_metadata esté
@@ -140,16 +134,9 @@ fun App(
                         // paciente. La validación real la hace el servidor (RLS + /contexto);
                         // si no es staff, ClinicaConTabs muestra "no es una clínica".
                         val guardado = Preferencias.modoActivo()
-                        modo = when {
-                            // La PUERTA elegida manda, simétrico para ambos lados: si entró por
-                            // clínica → clínica; si entró por Google (paciente) → paciente, aunque
-                            // app_metadata no tenga aún el flag tienePortal (p.ej. alta nueva por
-                            // Google, o cuenta que también es staff). El servidor valida de verdad.
-                            guardado == "clinica" -> "clinica"
-                            guardado == "paciente" -> "paciente"
-                            tieneClinica -> "clinica"
-                            else -> "paciente"
-                        }
+                        // Sesión de paciente de antes (entró por Google): ya no hay portal en
+                        // la app. Una cuenta que además es staff entra a la clínica.
+                        modo = modoAlEntrar(guardado, tieneClinica)
                         // Coherencia: si la puerta fue de clínica, tratamos que tiene clínica
                         // (el servidor decide de verdad; esto solo evita el rebote al portal).
                         if (guardado == "clinica") tieneClinica = true
@@ -171,26 +158,18 @@ fun App(
             }
         }
 
-        fun irA(nuevoModo: String) {
-            Preferencias.setModoActivo(nuevoModo)
-            modo = nuevoModo
-        }
-
         Surface(color = Sania.colors.fondo) {
           androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             when {
                 !introLista -> IntroMarca(onFin = { introLista = true })
                 logueado == false -> PantallaLogin(onLogueado = { logueado = true })
                 logueado == true && modo == "clinica" -> ClinicaConTabs(
-                    puedeIrAPortal = tienePortal,
-                    onIrAPortal = { irA("paciente") },
+                    puedeIrAPortal = false,
+                    onIrAPortal = {},
                     // La limpieza de contexto/marca/modo la hace NotAuthenticated (central).
                     onCerrarSesion = { scope.launch { Supabase.client.auth.signOut() } },
                 )
-                logueado == true && modo == "paciente" -> PortalConTabs(
-                    nombre = nombre,
-                    puedeIrAClinica = tieneClinica,
-                    onIrAClinica = { irA("clinica") },
+                logueado == true && modo == "paciente" -> PantallaSoloClinicas(
                     // La limpieza de contexto/marca/modo la hace NotAuthenticated (central).
                     onCerrarSesion = { scope.launch { Supabase.client.auth.signOut() } },
                 )
@@ -246,3 +225,11 @@ fun App(
 
 private fun kotlinx.serialization.json.JsonPrimitive.contentOrNull(): String? =
     if (content == "null") null else content
+
+/**
+ * A dónde entra una sesión: "clinica" (panel) o "paciente" (aviso de usar la web,
+ * ya no hay portal en la app — 14/12/2026). Entró por usuario+contraseña de la
+ * clínica, o su cuenta es de staff → clínica; si no (Google de antes) → aviso.
+ */
+internal fun modoAlEntrar(guardado: String?, tieneClinica: Boolean): String =
+    if (guardado == "clinica" || tieneClinica) "clinica" else "paciente"
