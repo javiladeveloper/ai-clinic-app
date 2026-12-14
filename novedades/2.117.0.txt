@@ -1,0 +1,4 @@
+Desde el Inicio ves quién vino y quién pagó hoy.
+---
+• 💵 Inicio: «Hoy en caja» con lo cobrado, lo que falta cobrar y lo que deben los pacientes de hoy.
+• 📋 Cada cita de hoy dice si vino y su dinero (pagó, debe, por cobrar). Tócala y ves cuánto pagó, cuánto debe esa atención, su tratamiento y aparte lo que debe en otros, sin entrar a la ficha.
