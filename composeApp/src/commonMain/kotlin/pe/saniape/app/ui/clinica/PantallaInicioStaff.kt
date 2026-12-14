@@ -66,6 +66,7 @@ import pe.saniape.app.data.staff.podarPendientes
 import pe.saniape.app.data.staff.profesionalSala
 import pe.saniape.app.data.staff.respuestaSala
 import pe.saniape.app.data.staff.sigueVisibleEnInicio
+import pe.saniape.app.data.staff.monedaDeSede
 import pe.saniape.app.ui.hora12
 import pe.saniape.app.ui.theme.Sania
 import pe.saniape.app.ui.nombreDeSaludo
@@ -288,6 +289,21 @@ fun PantallaInicioStaff(
         estadosPagoHoy = if (idsHoy.isEmpty()) emptyMap()
         else pe.saniape.app.data.staff.CobroRepo.estadosPago(idsHoy)
     }
+
+    // 💵 Hoy en caja (CLINICA GARCIA, 14/12/2026; gemelo de HoyEnCaja.tsx): quien
+    // cobra y no es un profesional vinculado ve si cada uno vino y pagó, sin la ficha.
+    // Se vuelve a pedir si cambia alguna cita (estado / no asistió) o la sede.
+    val verCaja = ctx.puede("pagos") && stats?.esProfesional == false
+    val firmaCaja = stats?.agendaHoy?.map { "${it.id}:${it.estado}:${it.noAsistio}" }?.sorted()?.joinToString("|").orEmpty()
+    var dineroHoy by remember(sedeFiltro) { mutableStateOf<pe.saniape.app.data.staff.DineroDelDia?>(null) }
+    var citaDinero by remember { mutableStateOf<CitaAgenda?>(null) }
+    LaunchedEffect(verCaja, firmaCaja, sedeFiltro) {
+        if (!verCaja) { dineroHoy = null; return@LaunchedEffect }
+        val ids = stats?.agendaHoy?.map { it.id }.orEmpty()
+        pe.saniape.app.data.staff.DineroDelDiaRepo.cargar(ids, sedeFiltro.ifBlank { null })?.let { dineroHoy = it }
+    }
+    val monedaCaja = ctx.monedaDeSede(sedeFiltro.ifBlank { null })
+    val dineroTxt: (Double) -> String = { pe.saniape.app.data.staff.formatearDinero(it, monedaCaja) }
 
     // Sin el título: "Lic. Fisio Prueba" saludaba "Hola, Lic. 👋", que no es el
     // nombre de nadie. Pasa con casi todos los profesionales.
@@ -517,6 +533,8 @@ fun PantallaInicioStaff(
                         }
                     }
 
+                    // ── Hoy en caja: cobrado / por cobrar / deben ──
+                    if (verCaja) item { HoyEnCajaResumen(dineroHoy?.resumen, dineroTxt, onAbrirCaja) }
                     // ── Cómo va el día: atendidos, por atender, no vinieron, reprogramaron, cancelaron ──
                     item { ComoVaElDia(pe.saniape.app.data.staff.resumenDelDia(s.agendaHoy, s.reprogramadasHoy)) }
                     // ── Agenda de hoy ──
@@ -547,8 +565,13 @@ fun PantallaInicioStaff(
                         }
                     } else {
                         items(s.agendaHoy) { cita ->
-                            FilaAgenda(cita, onClick = { onAbrirCita(cita.id) },
-                                yaPago = pe.saniape.app.data.staff.yaPagoConRespaldo(cita.estado, estadosPagoHoy[cita.id]?.estado, cita.yaPago))
+                            val d = if (verCaja) dineroHoy?.citas?.get(cita.id) else null
+                            if (d != null) {
+                                FilaAgendaDinero(cita, d, pe.saniape.app.data.staff.chipDinero(d, d.asistencia, dineroTxt)) { citaDinero = cita }
+                            } else {
+                                FilaAgenda(cita, onClick = { onAbrirCita(cita.id) },
+                                    yaPago = pe.saniape.app.data.staff.yaPagoConRespaldo(cita.estado, estadosPagoHoy[cita.id]?.estado, cita.yaPago))
+                            }
                         }
                     }
                 } else {
@@ -558,6 +581,17 @@ fun PantallaInicioStaff(
                 item { Spacer(Modifier.height(Sania.dim.xxl)) }
             }
             } // cierre PullToRefreshBox
+        }
+    }
+
+    // 💵 Detalle rápido del dinero de una cita (sin entrar a la ficha).
+    citaDinero?.let { cita ->
+        dineroHoy?.citas?.get(cita.id)?.let { d ->
+            DialogoDineroCita(
+                cita, d, dineroTxt,
+                onAbrirEnAgenda = { citaDinero = null; onAbrirCita(cita.id) },
+                onCerrar = { citaDinero = null },
+            )
         }
     }
 
