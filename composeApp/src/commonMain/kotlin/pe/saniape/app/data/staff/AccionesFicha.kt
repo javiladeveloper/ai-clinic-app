@@ -32,11 +32,14 @@ val GRUPOS_MENU_FICHA: List<GrupoMenu<AccionFicha>> = listOf(
  * (sin él, la ficha es clínica: el médico igual ve Historia y Filiación).
  * [puedeEditarPacientes] = permiso 'pacientes' (+ datos): «✍ Consentimiento» y «📱 QR datos», como la web.
  * [puedeFusionar] = Admin, no en modo lectura y ficha no fusionada: «🔀 Fusionar».
+ * [puedePedirFirma] = permiso 'pacientes' o 'sesiones' (web 14/12/2026, ADONAI): la especialista
+ * también pide el «✍ Consentimiento» en vista clínica (el diálogo va sin su teléfono: solo QR).
  */
 fun accionesMenuFicha(
     inactivo: Boolean, puedeInvitar: Boolean, conTelefono: Boolean, conFiliacion: Boolean = false,
     conHistoria: Boolean = false, puedeAgendar: Boolean = false, conDatos: Boolean = true,
     puedeEditarPacientes: Boolean = false, puedeFusionar: Boolean = false,
+    puedePedirFirma: Boolean = false,
 ): PlanAcciones<AccionFicha> {
     val disponibles = buildList {
         if (puedeAgendar && !inactivo) add(AccionFicha.Agendar)
@@ -44,7 +47,7 @@ fun accionesMenuFicha(
         if (conDatos) add(AccionFicha.Editar)
         if (conHistoria) add(AccionFicha.Historia)
         if (conFiliacion && !inactivo) add(AccionFicha.Filiacion)
-        if (conDatos && puedeEditarPacientes && !inactivo) add(AccionFicha.Consentimiento)
+        if ((conDatos && puedeEditarPacientes || puedePedirFirma) && !inactivo) add(AccionFicha.Consentimiento)
         if (conDatos && puedeEditarPacientes && !inactivo) add(AccionFicha.QrDatos)
         if (conDatos && puedeInvitar) {
             if (conTelefono) add(AccionFicha.InvitarWhatsApp)

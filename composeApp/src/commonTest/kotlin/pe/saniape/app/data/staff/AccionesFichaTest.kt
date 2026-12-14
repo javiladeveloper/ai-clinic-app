@@ -65,4 +65,18 @@ class AccionesFichaTest {
     fun sinPortalNiInvitarNiCopiar() {
         assertEquals(listOf(AccionFicha.Editar, AccionFicha.DarDeBaja), accionesMenuFicha(false, false, true).enMenu)
     }
+    // 14/12/2026, ADONAI: «No me sale la opción de firma en el perfil de la especialista».
+    // Su rol: sesiones sí; pacientes y datos personales no.
+    @Test
+    fun laEspecialistaPideLaFirmaSinDatosPersonales() {
+        val p = accionesMenuFicha(inactivo = false, puedeInvitar = false, conTelefono = true, conDatos = false, puedePedirFirma = true)
+        assertTrue(p.menu.flatMap { it.acciones }.contains(AccionFicha.Consentimiento))
+        assertTrue(!p.menu.flatMap { it.acciones }.contains(AccionFicha.Editar))
+    }
+
+    @Test
+    fun sinPermisoParaPedirFirmaNiDatosNoHayConsentimiento() {
+        val p = accionesMenuFicha(inactivo = false, puedeInvitar = false, conTelefono = true, conDatos = false)
+        assertTrue(!p.menu.flatMap { it.acciones }.contains(AccionFicha.Consentimiento))
+    }
 }

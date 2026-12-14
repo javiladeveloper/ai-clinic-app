@@ -971,6 +971,8 @@ private fun PantallaFichaPacienteContenido(
                     conDatos = verContacto,
                     puedeEditarPacientes = ctx.puede("pacientes"),
                     puedeFusionar = ctx.esAdmin,
+                    // La especialista también pide la firma (web 14/12/2026, ADONAI).
+                    puedePedirFirma = ctx.puede("pacientes") || ctx.puede("sesiones"),
                 )
                 if (planFicha.enMenu.isNotEmpty()) {
                     val base = pe.saniape.app.data.Supabase.SITE_URL
@@ -2395,7 +2397,8 @@ private fun PantallaFichaPacienteContenido(
     }
 
     if (verConsentimiento) {
-        DialogoConsentimientoFirma(paciente.id, paciente.nombre, paciente.telefono, acciones) { firmo ->
+        // Vista clínica (sin datos personales): solo el QR; el WhatsApp mostraría su número.
+        DialogoConsentimientoFirma(paciente.id, paciente.nombre, if (verContacto) paciente.telefono else null, acciones) { firmo ->
             verConsentimiento = false
             if (firmo) recargar()
         }
