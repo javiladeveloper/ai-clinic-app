@@ -1,0 +1,5 @@
+Cada profesional ve su agenda, y comisiones por sesión atendida.
+---
+• 📅 Agenda: quien atiende ve solo sus citas. Para que alguien vea la de todo el equipo, dale el permiso «Ver la agenda de todo el equipo» en Roles.
+• 💰 Comisiones: nuevo esquema «Las sesiones que atiende»: el profesional cobra su porcentaje solo por las sesiones que atendió en el mes.
+• 🏥 La app ahora es solo para clínicas. Tus pacientes ven sus citas y resultados en saniape.com/portal.
