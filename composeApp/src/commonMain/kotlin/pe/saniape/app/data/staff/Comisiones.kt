@@ -221,6 +221,10 @@ data class FormEsquema(
     val ajustes: Map<String, AjusteForm> = emptyMap(),
 ) {
     val porEvaluaciones: Boolean get() = tipo == "tramos" && unidad == "evaluaciones"
+    /** Un % (o monto fijo) de cada SESIÓN que la persona atiende (OMER 13/12). */
+    val porSesiones: Boolean get() = tipo == "porcentaje" && unidad == "sesiones"
+    /** Tamaño, monto, nuevos y renovaciones: solo cuando se cuentan paquetes. */
+    val cuentaPaquetes: Boolean get() = !porEvaluaciones && !porSesiones
     /** "Un % de lo que cobra" con monto fijo por paquete. */
     val esFijo: Boolean get() = tipo == "porcentaje" && calculo == "monto_fijo"
     /** El reparto de renovaciones aplica solo a un esquema por porcentaje (o monto fijo). */
@@ -250,7 +254,7 @@ data class FormEsquema(
                 periodoMeses = p.periodoMeses.toString(),
                 tramos = if (p.tramos.isNotEmpty()) p.tramos.map { TramoForm(it.nombre, num(it.objetivo), num(it.monto_bono)) }
                 else ReglasComisiones.NIVELES_SUGERIDOS.map { TramoForm(nombre = it) },
-                unidad = if (p.unidad == "evaluaciones") "evaluaciones" else "paquetes",
+                unidad = when (p.unidad) { "evaluaciones" -> "evaluaciones"; "sesiones" -> "sesiones"; else -> "paquetes" },
                 asignados = p.avances.mapNotNull { it.terapeutaId },
                 asignadosEquipo = p.avances.mapNotNull { it.perfilId },
                 ajustes = p.avances.filter { it.terapeutaId != null }.associate { a ->
@@ -341,7 +345,7 @@ object ReglasComisiones {
 
     /** Subtítulo de la tarjeta del esquema (Admin), como la web. */
     fun subtituloEsquema(p: EsquemaComision): String = buildString {
-        append(if (p.unidad == "evaluaciones") "Evaluaciones atendidas" else p.etiquetaRango)
+        append(when (p.unidad) { "evaluaciones" -> "Evaluaciones atendidas"; "sesiones" -> "Sesiones que atiende"; else -> p.etiquetaRango })
         p.montoPaquete?.let { append(" · solo de ${simboloActivo()} ${numTxt(it)}") }
         if (p.renovacionesAlEquipo) append(" · renovaciones al equipo")
         else if (p.soloPacientesNuevos) append(" · solo pacientes nuevos")
@@ -391,13 +395,16 @@ object ReglasComisiones {
 
     /** Lo que se ve grande en la fila del Admin: su % o "S/ X por paquete" (esquema por porcentaje), o su nivel. */
     fun titularAvance(p: EsquemaComision, a: AvanceComision): String = when {
-        esMontoFijo(p) -> "${dineroActivo(a.montoFijo ?: 0.0)} por paquete"
+        esMontoFijo(p) -> "${dineroActivo(a.montoFijo ?: 0.0)} por ${if (p.unidad == "sesiones") "sesión" else "paquete"}"
         p.tipo == "porcentaje" -> "${numTxt(a.porcentaje ?: 0.0)}%"
         else -> a.nivelActual ?: "—"
     }
 
     /** La regla de un esquema sin niveles, en una línea (como la web). */
     fun reglaSinNiveles(p: EsquemaComision): String = when {
+        p.tipo == "porcentaje" && p.unidad == "sesiones" -> if (esMontoFijo(p))
+            "Acumula un monto fijo por cada sesión que atiende" + (p.montoFijo?.let { " (${dineroActivo(it)} por defecto)" } ?: "") + "."
+        else "Acumula un porcentaje de cada sesión que atiende: lo cobrado por el paquete entre sus sesiones. Solo lo que atiende esa persona."
         esMontoFijo(p) -> "Acumula un monto fijo por cada paquete pagado" +
             (p.montoFijo?.let { " (${dineroActivo(it)} por defecto)" } ?: "") +
             ". Solo cuentan paquetes; las sesiones sueltas no suman."
@@ -415,7 +422,7 @@ object ReglasComisiones {
 
     /** "12 paquetes que cuentan · faltan 3 para Oro" (Admin). */
     fun lineaAvance(p: EsquemaComision, a: AvanceComision): String = buildString {
-        append("${numTxt(a.logrado)} ${unidadTxt(p.unidad)} ${if (p.unidad == "evaluaciones") "atendidas" else "que cuentan"}")
+        append("${numTxt(a.logrado)} ${unidadTxt(p.unidad)} ${if (p.unidad == "evaluaciones" || p.unidad == "sesiones") "atendidas" else "que cuentan"}")
         a.siguienteNivel?.let { append(" · faltan ${a.faltanParaSiguiente} para $it") }
     }
 
@@ -451,7 +458,7 @@ object ReglasComisiones {
         if (f.tipo == "tramos" && llenos.isEmpty()) return "Completa al menos un nivel"
         if (f.esFijo) {
             val fijo = f.montoFijo.trim().replace(',', '.').toDoubleOrNull()
-            if (fijo == null || !fijo.isFinite() || fijo <= 0) return "Pon el monto fijo por paquete (mayor que cero)"
+            if (fijo == null || !fijo.isFinite() || fijo <= 0) return "Pon el monto fijo por ${if (f.porSesiones) "sesión" else "paquete"} (mayor que cero)"
             val malo = f.asignados.firstOrNull { id ->
                 val v = f.ajusteDe(id).montoFijo.trim()
                 if (v.isEmpty()) false else (v.replace(',', '.').toDoubleOrNull()?.let { !it.isFinite() || it < 0 } ?: true)
@@ -478,12 +485,15 @@ object ReglasComisiones {
         val porEval = f.porEvaluaciones
         put("nombre", f.nombre.trim())
         put("tipo", f.tipo)
-        put("unidad", if (porEval) "evaluaciones" else "paquetes")
-        put("minSesiones", if (porEval) null else numero(f.minSes))
-        put("maxSesiones", if (porEval) null else numero(f.maxSes))
-        put("soloPacientesNuevos", !porEval && f.soloNuevosEfectivo)
-        put("renovacionesAlEquipo", !porEval && f.conReparto)
-        put("montoPaquete", if (porEval) null else numero(f.montoPaq))
+        val paq = f.cuentaPaquetes
+        put("unidad", if (porEval) "evaluaciones" else if (f.porSesiones) "sesiones" else "paquetes")
+        // Esta versión sabe de «por sesiones atendidas»: si manda 'paquetes', es a propósito.
+        put("conoceSesiones", true)
+        put("minSesiones", if (paq) numero(f.minSes) else null)
+        put("maxSesiones", if (paq) numero(f.maxSes) else null)
+        put("soloPacientesNuevos", paq && f.soloNuevosEfectivo)
+        put("renovacionesAlEquipo", paq && f.conReparto)
+        put("montoPaquete", if (paq) numero(f.montoPaq) else null)
         put("periodoMeses", f.periodoMeses.trim().toIntOrNull()?.takeIf { it > 0 } ?: 1)
         put("porcentaje", if (f.tipo == "porcentaje" && !f.esFijo) numero(f.porcentaje) else null)
         // % de lo cobrado o monto fijo por paquete (como la web: siempre viaja).
@@ -505,7 +515,8 @@ object ReglasComisiones {
             buildJsonObject {
                 put("porcentaje", a.porcentaje.trim().replace(',', '.'))
                 put("montoFijo", a.montoFijo.trim().replace(',', '.'))
-                put("liquidacion", a.liquidacion)
+                // Por sesiones atendidas nunca sale sola al cobrar (como la web).
+                put("liquidacion", if (f.porSesiones) "aprobar" else a.liquidacion)
                 put("metodoPago", a.metodoPago)
             }
         }))

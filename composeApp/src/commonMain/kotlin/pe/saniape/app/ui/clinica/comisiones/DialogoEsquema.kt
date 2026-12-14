@@ -128,18 +128,32 @@ internal fun DialogoEsquema(
         )
 
         if (f.tipo == "porcentaje") {
+            // Sobre lo que vende (paquetes) o sobre las sesiones que atiende (OMER 13/12).
+            Spacer(Modifier.height(Sania.dim.md))
+            EtqForm("Sobre qué se calcula")
+            OpcionElegible("Lo que vende", detalle = "Su parte de cada paquete que se cobra", elegida = !f.porSesiones) { f = f.copy(unidad = "paquetes") }
+            OpcionElegible("Las sesiones que atiende", detalle = "Solo lo que atiende él, aunque el paquete sea de otro", elegida = f.porSesiones) { f = f.copy(unidad = "sesiones") }
+            if (f.porSesiones) {
+                val s = simboloActivo()
+                Ayuda("Cada sesión vale lo que se cobró por el paquete entre sus sesiones: un paquete de 10 a $s 1000 son $s 100 por sesión. Si atiende 4 y lleva el 50 %, le tocan $s 200. Cuenta en el mes en que la atiende, aunque el ${LocalTerminologiaPaciente.current.paciente} todavía deba parte del paquete.")
+            }
             // % de lo cobrado o MONTO FIJO por cada paquete cobrado (2026-10-16).
             Spacer(Modifier.height(Sania.dim.md))
             EtqForm("Cuánto se lleva")
-            OpcionElegible("% de lo cobrado", detalle = "Ej. 40% de cada paquete", elegida = !f.esFijo) { f = f.copy(calculo = "porcentaje") }
-            OpcionElegible("Monto fijo (${simboloActivo()})", detalle = "Ej. ${simboloActivo()} 50 por cada paquete", elegida = f.esFijo) { f = f.copy(calculo = "monto_fijo") }
+            if (f.porSesiones) {
+                OpcionElegible("% de cada sesión", detalle = "Ej. 50% de cada sesión que atiende", elegida = !f.esFijo) { f = f.copy(calculo = "porcentaje") }
+                OpcionElegible("Monto fijo (${simboloActivo()})", detalle = "Ej. ${simboloActivo()} 30 por cada sesión atendida", elegida = f.esFijo) { f = f.copy(calculo = "monto_fijo") }
+            } else {
+                OpcionElegible("% de lo cobrado", detalle = "Ej. 40% de cada paquete", elegida = !f.esFijo) { f = f.copy(calculo = "porcentaje") }
+                OpcionElegible("Monto fijo (${simboloActivo()})", detalle = "Ej. ${simboloActivo()} 50 por cada paquete", elegida = f.esFijo) { f = f.copy(calculo = "monto_fijo") }
+            }
         }
         if (f.tipo == "porcentaje" && !f.esFijo) {
             Spacer(Modifier.height(Sania.dim.md))
             EtqForm("Porcentaje por defecto")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CampoNumero(f.porcentaje, "40", Modifier.width(100.dp)) { f = f.copy(porcentaje = it) }
-                Text("  % de lo cobrado", color = c.textoSuave, fontSize = 13.sp)
+                Text(if (f.porSesiones) "  % de cada sesión que atiende" else "  % de lo cobrado", color = c.textoSuave, fontSize = 13.sp)
             }
             Ayuda("Es el que se usa para quien no tenga uno propio. Más abajo puedes ponerle a cada persona el suyo: dos personas con porcentajes distintos pueden estar en este mismo esquema.")
         }
@@ -149,24 +163,28 @@ internal fun DialogoEsquema(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${simboloActivo()}  ", color = c.textoSuave, fontSize = 13.sp)
                 CampoNumero(f.montoFijo, "50", Modifier.width(100.dp)) { f = f.copy(montoFijo = it) }
-                Text("  por cada paquete cobrado", color = c.textoSuave, fontSize = 13.sp)
+                Text(if (f.porSesiones) "  por cada sesión atendida" else "  por cada paquete cobrado", color = c.textoSuave, fontSize = 13.sp)
             }
-            Text("Monto fijo: solo cuentan paquetes; las sesiones sueltas no suman.", color = c.texto, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-            Ayuda("Se paga una vez por paquete, nunca más de lo que costó. Si el paquete se cobra en partes, el monto se reparte entre los cobros (la mitad pagada, la mitad del monto). Más abajo puedes ponerle a cada persona el suyo.")
+            if (f.porSesiones) {
+                Ayuda("Cada sesión que atiende suma ese monto, sea de un paquete o suelta. Más abajo puedes ponerle a cada persona el suyo.")
+            } else {
+                Text("Monto fijo: solo cuentan paquetes; las sesiones sueltas no suman.", color = c.texto, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                Ayuda("Se paga una vez por paquete, nunca más de lo que costó. Si el paquete se cobra en partes, el monto se reparte entre los cobros (la mitad pagada, la mitad del monto). Más abajo puedes ponerle a cada persona el suyo.")
+            }
         }
 
         if (f.tipo == "tramos") {
             Spacer(Modifier.height(Sania.dim.md))
             EtqForm("Qué se cuenta")
-            OpcionElegible("Paquetes vendidos", detalle = "Pirámide de los profesionales", elegida = f.unidad == "paquetes") { f = f.copy(unidad = "paquetes") }
+            OpcionElegible("Paquetes vendidos", detalle = "Pirámide de los profesionales", elegida = f.unidad != "evaluaciones") { f = f.copy(unidad = "paquetes") }
             OpcionElegible("Evaluaciones atendidas", detalle = "Bono de recepción: las de toda la clínica", elegida = f.unidad == "evaluaciones") { f = f.copy(unidad = "evaluaciones") }
             if (f.porEvaluaciones) {
                 Ayuda("Cuentan las citas de Evaluación o Consulta que quedaron atendidas en el mes. Si pones a un profesional, cuentan solo las suyas.")
             }
         }
 
-        if (!f.porEvaluaciones) {
+        if (f.cuentaPaquetes) {
             Spacer(Modifier.height(Sania.dim.md))
             EtqForm("Qué paquetes cuentan")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +319,7 @@ internal fun DialogoEsquema(
                         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${simboloActivo()}  ", color = c.textoSuave, fontSize = 13.sp)
                             CampoNumero(aj.montoFijo, f.montoFijo.ifBlank { "50" }, Modifier.width(100.dp)) { v -> ajustar(id) { it.copy(montoFijo = v) } }
-                            Text("  por paquete", color = c.textoSuave, fontSize = 13.sp)
+                            Text(if (f.porSesiones) "  por sesión" else "  por paquete", color = c.textoSuave, fontSize = 13.sp)
                         }
                     } else if (f.tipo == "porcentaje") {
                         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -309,10 +327,14 @@ internal fun DialogoEsquema(
                             Text("  %", color = c.textoSuave, fontSize = 13.sp)
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ChipFin("La reviso antes de pagar", activo = aj.liquidacion != "egreso") { ajustar(id) { it.copy(liquidacion = "aprobar") } }
-                        ChipFin("Sale sola al cobrar", activo = aj.liquidacion == "egreso") { ajustar(id) { it.copy(liquidacion = "egreso") } }
+                    // Por sesiones atendidas nunca sale sola: al cobrar el paquete
+                    // todavía no se sabe quién atenderá cada sesión (como la web).
+                    if (!f.porSesiones) {
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ChipFin("La reviso antes de pagar", activo = aj.liquidacion != "egreso") { ajustar(id) { it.copy(liquidacion = "aprobar") } }
+                            ChipFin("Sale sola al cobrar", activo = aj.liquidacion == "egreso") { ajustar(id) { it.copy(liquidacion = "egreso") } }
+                        }
                     }
                     Spacer(Modifier.height(6.dp))
                     Text("Con qué se le paga", color = c.textoSuave, fontSize = 11.sp)
@@ -326,13 +348,15 @@ internal fun DialogoEsquema(
             }
             Ayuda(
                 (if (f.esFijo) "Sin monto propio se usa el del esquema. " else if (f.tipo == "porcentaje") "Sin porcentaje propio se usa el del esquema. " else "") +
-                    "“Sale sola al cobrar” registra el egreso apenas se cobra: en Finanzas se filtra por comisión y se paga lo del día.",
+                    if (f.porSesiones) "Se paga desde aquí o desde la liquidación de honorarios, con lo atendido en el mes."
+                    else "“Sale sola al cobrar” registra el egreso apenas se cobra: en Finanzas se filtra por comisión y se paga lo del día.",
             )
         }
 
         Spacer(Modifier.height(Sania.dim.md))
         Text(
             if (f.porEvaluaciones) "Cuenta cada ${LocalTerminologiaPaciente.current.paciente} distinto con una Evaluación o Consulta atendida en el mes. Se paga desde aquí al cerrar el mes y sale como egreso de la caja."
+            else if (f.porSesiones) "Cuenta cada sesión que la persona deja completada en el mes. Si otro profesional atiende otras sesiones del mismo paquete, esas no le cuentan."
             else "Un paquete cuenta cuando está pagado y se le asignó a esa persona. El profesional ve su nivel y cuánto le falta, pero no el monto.",
             color = c.textoSuave, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.chipBg).padding(10.dp),
