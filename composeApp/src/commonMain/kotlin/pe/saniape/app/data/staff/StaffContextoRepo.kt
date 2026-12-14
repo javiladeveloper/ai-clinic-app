@@ -46,6 +46,8 @@ object StaffContextoRepo {
         pacientes = o?.bool("pacientes") ?: false,
         citas = o?.bool("citas") ?: false,
         agendar = o?.bool("agendar") ?: false,
+        // Ausente → false: un backend viejo deja la agenda como estaba (cada uno lo suyo).
+        agendaEquipo = o?.bool("agenda_equipo") ?: false,
         sesiones = o?.bool("sesiones") ?: false,
         pagos = o?.bool("pagos") ?: false,
         finanzas = o?.bool("finanzas") ?: false,

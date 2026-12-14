@@ -291,6 +291,7 @@ data class ContextoStaff(
         "pacientes" -> permisos.pacientes
         "citas" -> permisos.citas
         "agendar" -> permisos.agendar
+        "agenda_equipo" -> permisos.agendaEquipo
         "sesiones" -> permisos.sesiones
         "pagos" -> permisos.pagos
         "finanzas" -> permisos.finanzas
@@ -352,8 +353,10 @@ data class ContextoStaff(
      * atienden y se asignan citas entre ellos (antes quedaban fijados a sí mismos).
      * Solo Admin (no todo gestor): la app no tiene filtro «mis citas», y un fisio
      * con permiso de pacientes (DALU) pasaría a ver la agenda de toda la clínica.
+     * O quien tiene «Ver la agenda de todo el equipo» (`agenda_equipo`, 14/12/2026):
+     * el permiso que la web da desde Roles para eso mismo.
      */
-    val profesionalFijo: String? get() = if (esAdmin) null else miTerapeutaId
+    val profesionalFijo: String? get() = if (esAdmin || permisos.agendaEquipo) null else miTerapeutaId
 
     /** ¿Puedo filtrar por personal? Solo si mi agenda no está fijada a mí ([profesionalFijo]). */
     val puedeFiltrarPorPersonal: Boolean get() = profesionalFijo == null
@@ -373,6 +376,11 @@ data class Permisos(
     val pacientes: Boolean,
     val citas: Boolean,
     val agendar: Boolean = false,   // crear citas (recepción/admin); médicos solo ven
+    /**
+     * «Ver la agenda de todo el equipo» (web 14/12/2026, `agenda_equipo`): el
+     * profesional vinculado que lo tiene ve a sus colegas, como recepción.
+     */
+    val agendaEquipo: Boolean = false,
     val sesiones: Boolean,
     val pagos: Boolean,
     val finanzas: Boolean,
