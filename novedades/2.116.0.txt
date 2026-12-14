@@ -1,0 +1,4 @@
+Lo que pagaron en la consulta ahora puede pasar a su tratamiento.
+---
+• ➡ Agenda: si el paciente pagó la consulta o evaluación como pago normal y luego decide tratarse, desde ⋯ de la cita eliges el tratamiento y ese pago queda como su abono. La caja no cambia.
+• 🩺 Al crear el plan desde la evaluación, una casilla usa lo que ya pagó como abono del plan.
