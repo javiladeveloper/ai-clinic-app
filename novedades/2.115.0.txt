@@ -1,0 +1,3 @@
+La especialista ya puede pedir la firma del consentimiento.
+---
+• ✍ Consentimiento: desde la ficha del paciente, la especialista genera el código QR para que el paciente firme, aunque no vea sus datos personales.
