@@ -78,6 +78,7 @@ import pe.saniape.app.ui.theme.Sania
 import pe.saniape.app.tutoriales.tourAncla
 import pe.saniape.app.data.staff.simboloMoneda
 import pe.saniape.app.data.staff.monedaDeSede
+import pe.saniape.app.data.staff.aviso
 import pe.saniape.app.data.staff.zonaDeSede
 
 private val TIPOS = listOf("Consulta", "Evaluación", "Sesión")
@@ -1532,6 +1533,8 @@ fun PantallaCrearCita(
                             ) crearTratamiento = true
                         },
                     )
+                    // 💰 Lo que debe (tratamientos + productos) y lo que no se llevó (García 15/12).
+                    paciente?.id?.let { AvisoDeudaPaciente(it, ctx.monedaDeSede(sedeId)) }
                     recienRegistrado?.takeIf { it.id == paciente?.id && completarDatos == null }?.let { nuevo ->
                         Text(
                             "✎ Completar su ficha (opcional)" + if (nuevo.telefono == null) " · sin teléfono" else "",
@@ -2194,6 +2197,29 @@ private fun ModalVerHorarios(
                 modifier = Modifier.fillMaxWidth().clickable { onCerrar() }.padding(vertical = 8.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
+    }
+}
+
+/**
+ * 💰 «Debe S/ 120.00 (S/ 50.00 en productos) · 1 compra por recoger» al elegir al
+ * paciente (García 15/12/2026). Un aviso, no un freno: se agenda igual. Sin nada
+ * pendiente (o sin conexión), no ocupa lugar.
+ */
+@Composable
+private fun AvisoDeudaPaciente(pacienteId: String, moneda: String) {
+    val c = Sania.colors
+    var deuda by remember(pacienteId) { mutableStateOf<pe.saniape.app.data.staff.DeudaPaciente?>(null) }
+    LaunchedEffect(pacienteId) { deuda = pe.saniape.app.data.staff.DeudaPacienteRepo.cargar(pacienteId) }
+    val texto = deuda?.aviso { pe.saniape.app.data.staff.formatearDinero(it, moneda) } ?: return
+    val forma = RoundedCornerShape(Sania.shape.sm.dp)
+    Row(
+        Modifier.padding(top = 6.dp).fillMaxWidth().clip(forma).background(c.pendBg)
+            .border(1.dp, c.pend, forma).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("💰", fontSize = 13.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(texto, color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 

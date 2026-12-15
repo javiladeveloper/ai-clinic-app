@@ -43,6 +43,7 @@ import pe.saniape.app.data.staff.InicioNegocioRepo
 import pe.saniape.app.data.staff.PacienteStaff
 import pe.saniape.app.data.staff.PacientesRepo
 import pe.saniape.app.data.staff.SedeActiva
+import pe.saniape.app.data.staff.detalle
 import pe.saniape.app.data.staff.formatearDinero
 import pe.saniape.app.data.staff.monedaDeSede
 import pe.saniape.app.ui.ManejarAtras
@@ -54,8 +55,8 @@ import pe.saniape.app.ui.theme.tocable
 /**
  * 💸 DEUDORES (15/12/2026, CLINICA GARCIA): quién debe y cuánto, uno por paciente,
  * de mayor a menor. Misma regla que «Cuentas por cobrar» de la web (lo acordado de
- * cada tratamiento menos lo pagado). Tocar a alguien abre su ficha para cobrarle.
- * Las deudas de productos se suman cuando exista la venta a cuenta.
+ * cada tratamiento menos lo pagado) más las compras de productos a cuenta. Tocar a
+ * alguien abre su ficha para cobrarle.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,8 +155,7 @@ fun PantallaDeudores(ctx: ContextoStaff, onSalir: () -> Unit, onVista: (VistaRep
                                         Column(Modifier.weight(1f)) {
                                             Text(f.nombre, color = c.texto, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text("${f.tratamientos} tratamiento${if (f.tratamientos == 1) "" else "s"} con saldo",
-                                                color = c.textoSuave, fontSize = 12.sp)
+                                            Text(f.detalle(dinero), color = c.textoSuave, fontSize = 12.sp)
                                         }
                                         Spacer(Modifier.width(8.dp))
                                         Text(dinero(f.debe), color = c.error, fontSize = 15.sp, fontWeight = FontWeight.Bold)

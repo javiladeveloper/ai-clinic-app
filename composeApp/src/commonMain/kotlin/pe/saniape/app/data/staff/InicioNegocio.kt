@@ -28,7 +28,29 @@ data class DineroMesNegocio(val ingresos: Double = 0.0, val salidas: Double = 0.
 data class DineroNegocio(val hoy: DineroHoyNegocio = DineroHoyNegocio(), val mes: DineroMesNegocio = DineroMesNegocio())
 
 @Serializable
-data class Deudor(val pacienteId: String = "", val nombre: String = "Paciente", val debe: Double = 0.0, val tratamientos: Int = 0)
+data class Deudor(
+    val pacienteId: String = "",
+    val nombre: String = "Paciente",
+    /** Todo lo que debe: tratamientos + productos. */
+    val debe: Double = 0.0,
+    /** Cuántos tratamientos deben. */
+    val tratamientos: Int = 0,
+    /** Cuánto de [debe] es por compras a cuenta, y de cuántas compras (García 15/12). */
+    val productos: Double = 0.0,
+    val compras: Int = 0,
+)
+
+/**
+ * La línea de cada deudor: «2 tratamientos + 1 compra (S/ 100.00 en productos)».
+ * Solo tratamientos: «2 tratamientos con saldo» (lo de siempre).
+ */
+fun Deudor.detalle(dinero: (Double) -> String): String {
+    val trat = if (tratamientos > 0) "$tratamientos tratamiento${if (tratamientos == 1) "" else "s"}" else ""
+    if (compras <= 0) return "$trat con saldo"
+    val comp = "$compras compra${if (compras == 1) "" else "s"}"
+    return if (trat.isEmpty()) "$comp a cuenta · ${dinero(productos)} en productos"
+    else "$trat + $comp (${dinero(productos)} en productos)"
+}
 
 @Serializable
 data class DeudoresNegocio(val total: Double = 0.0, val pacientes: Int = 0, val lista: List<Deudor> = emptyList())
