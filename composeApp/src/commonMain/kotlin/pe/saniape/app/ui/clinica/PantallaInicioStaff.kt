@@ -312,6 +312,7 @@ fun PantallaInicioStaff(
     var falloNegocio by remember(sedeFiltro) { mutableStateOf(false) }
     var metodosHoy by remember(sedeFiltro) { mutableStateOf<List<pe.saniape.app.data.staff.FilaMetodo>?>(null) }
     var nuevosMes by remember(sedeFiltro) { mutableStateOf<Int?>(null) }
+    var metaMes by remember(sedeFiltro) { mutableStateOf<pe.saniape.app.data.staff.MetaDelMes?>(null) }
     var recargaNegocio by remember { mutableStateOf(0) }
     val atendidasAhora = stats?.agendaHoy?.count { it.estado == "Completada" } ?: 0
     LaunchedEffect(enNegocio, sedeFiltro, pe.saniape.app.ui.Reanudacion.contador, recargaNegocio, atendidasAhora) {
@@ -329,9 +330,11 @@ fun PantallaInicioStaff(
                 (pe.saniape.app.data.staff.PacientesNuevosRepo.cargar(hoyIso.take(7), sede, null)
                     as? pe.saniape.app.data.staff.ResultadoPacientesNuevos.Ok)?.reporte?.filas?.size
             }
+            val mm = async { pe.saniape.app.data.staff.MetaDelMesRepo.cargar(sede) }
             n.await()?.let { negocio = it; falloNegocio = false } ?: run { falloNegocio = true }
             m.await()?.let { metodosHoy = it }
             nu.await()?.let { nuevosMes = it }
+            mm.await()?.let { metaMes = it }
         }
     }
     val mostrarNegocio = enNegocio && !(falloNegocio && negocio == null)
@@ -489,7 +492,7 @@ fun PantallaInicioStaff(
                             ctx = ctx, datos = negocio, fallo = falloNegocio,
                             cajaHoy = dineroHoy?.resumen, dia = dia, controles = controles,
                             citasHoy = s?.agendaHoy?.count { it.estado != "Cancelada" } ?: 0,
-                            metodosHoy = metodosHoy, nuevosMes = nuevosMes, dinero = dineroTxt,
+                            metodosHoy = metodosHoy, nuevosMes = nuevosMes, metaMes = metaMes, dinero = dineroTxt,
                             onCaja = onAbrirCaja, onReporte = onAbrirReporte, onAgenda = onIrAgenda,
                         )
                     }

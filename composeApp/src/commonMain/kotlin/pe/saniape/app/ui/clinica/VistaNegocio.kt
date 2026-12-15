@@ -27,6 +27,10 @@ import pe.saniape.app.data.staff.ContextoStaff
 import pe.saniape.app.data.staff.FilaDelDia
 import pe.saniape.app.data.staff.FilaMetodo
 import pe.saniape.app.data.staff.InicioNegocio
+import pe.saniape.app.data.staff.MetaDelMes
+import pe.saniape.app.data.staff.lineaAvance
+import pe.saniape.app.data.staff.lineaPremio
+import pe.saniape.app.data.staff.visible
 import pe.saniape.app.data.staff.ResumenDelDia
 import pe.saniape.app.data.staff.ResumenDinero
 import pe.saniape.app.data.staff.VistaInicio
@@ -53,6 +57,7 @@ internal fun VistaNegocio(
     citasHoy: Int,
     metodosHoy: List<FilaMetodo>?,
     nuevosMes: Int?,
+    metaMes: MetaDelMes?,
     dinero: (Double) -> String,
     onCaja: (() -> Unit)?,
     onReporte: ((VistaReportes) -> Unit)?,
@@ -98,6 +103,9 @@ internal fun VistaNegocio(
                 onClick = onReporte?.let { { it(VistaReportes.MesAMes) } },
             )
         }
+
+        // ── 🏆 Meta del mes (solo si la clínica la configuró) ──
+        metaMes?.takeIf { it.visible() }?.let { m -> TarjetaMetaMes(m, dinero, onCaja) }
 
         // ── Cómo va el día (los mismos contadores de siempre; «Atendidos» sin controles) ──
         ComoVaElDia(dia, controles)
@@ -186,6 +194,33 @@ private fun BloqueCifras(titulo: String, cifras: List<Triple<String, String, Col
             Spacer(Modifier.height(6.dp))
             Text(pie, color = c.pend, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+/** 🏆 Meta del mes: barra de avance hacia el siguiente bloque, lo que falta y el premio. */
+@Composable
+private fun TarjetaMetaMes(m: MetaDelMes, dinero: (Double) -> String, onClick: (() -> Unit)?) {
+    val c = Sania.colors
+    val avance = (if (m.ultimo) 100 else m.progreso).coerceIn(0, 100) / 100f
+    Column(
+        Modifier.fillMaxWidth().tarjeta()
+            .let { if (onClick != null) it.tocable { onClick() } else it }
+            .padding(horizontal = Sania.dim.lg, vertical = Sania.dim.md),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "🏆 META DEL MES" + (m.nombre.takeIf { it.isNotBlank() }?.let { " · ${it.uppercase()}" } ?: ""),
+                color = c.textoSuave, fontSize = Sania.txt.mini, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+            )
+            Text(if (m.ultimo) "100%" else "${m.progreso}%", color = if (m.ultimo) c.ok else c.navy, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.borde)) {
+            Box(Modifier.fillMaxWidth(avance).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (m.ultimo) c.ok else c.navy))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(m.lineaAvance(dinero), color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        m.lineaPremio(dinero)?.let { Text(it, color = c.ok, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
