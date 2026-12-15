@@ -74,6 +74,8 @@ data class ChipDinero(val texto: String, val tono: TonoDinero)
 /** La línea corta de la fila: «Pagó S/ 150», «Debe S/ 50», «S/ 100 por cobrar», «Sin costo». */
 fun chipDinero(d: DineroCita, asistencia: String, dinero: (Double) -> String): ChipDinero? {
     if (asistencia == "cancelo" || asistencia == "reprogramo") return null
+    // Quien no vino no va a pagar esa atención: solo se ve si adelantó algo.
+    if (asistencia == "no_vino") return if (d.pagado > 0.005) ChipDinero("Pagó ${dinero(d.pagado)}", TonoDinero.OK) else null
     if (d.debe > 0.005) {
         // Antes de atenderse, lo que falta es «por cobrar»; después, es deuda.
         return if (asistencia == "atendido" || d.pagado > 0.005) ChipDinero("Debe ${dinero(d.debe)}", TonoDinero.DEBE)

@@ -74,7 +74,7 @@ private fun MarcoReporte(
     Surface(color = c.fondo, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().background(c.navyDark).padding(horizontal = Sania.dim.xl, vertical = Sania.dim.lg)) {
-                Text("← Más", color = c.sobreNavy, fontSize = Sania.txt.pequeno,
+                Text("← Volver", color = c.sobreNavy, fontSize = Sania.txt.pequeno,
                     modifier = Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).clickable { onSalir() }.padding(vertical = 2.dp))
                 Spacer(Modifier.height(2.dp))
                 Text(titulo, color = c.sobreNavy, fontSize = Sania.txt.subtitulo, fontWeight = FontWeight.Bold)

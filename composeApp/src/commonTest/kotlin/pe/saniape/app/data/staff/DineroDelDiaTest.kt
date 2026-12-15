@@ -46,6 +46,13 @@ class DineroDelDiaTest {
         assertNull(chipDinero(DineroCita(costo = 100.0, debe = 100.0), "cancelo", soles))
     }
 
+    // Demo LUMINA 15/12: quien no vino salía «S/ 150 por cobrar» — no va a pagarla.
+    @Test
+    fun noVinoSinPagoSinChipYConAdelantoMuestraLoPagado() {
+        assertNull(chipDinero(DineroCita(costo = 150.0, debe = 150.0), "no_vino", soles))
+        assertEquals(ChipDinero("Pagó S/ 50", TonoDinero.OK), chipDinero(DineroCita(costo = 150.0, pagado = 50.0, debe = 100.0), "no_vino", soles))
+    }
+
     @Test
     fun leeLaRespuestaDelServidor() {
         val cuerpo = """{"resumen":{"cobrado":250,"porCobrar":150,"deben":350},

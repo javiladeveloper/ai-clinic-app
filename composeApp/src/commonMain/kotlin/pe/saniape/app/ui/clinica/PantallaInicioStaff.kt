@@ -429,6 +429,11 @@ fun PantallaInicioStaff(
                     }
                 }
 
+                // Los avisos (términos, primeros pasos, metas, avisos apagados): en el
+                // Inicio «Negocio» van DEBAJO de los números — el dueño abre para ver el
+                // dinero, no un aviso (revisión en emulador 15/12/2026). En los demás,
+                // arriba como siempre.
+                val avisosInicio: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
                 // ── 📜 TÉRMINOS NUEVOS (solo el Admin; el servidor dice si falta aceptar) ──
                 terminosPendientes?.takeIf { it.pendiente }?.let { t ->
                     item(key = "aviso-terminos") { AvisoTerminos(t) { terminosPendientes = null } }
@@ -472,6 +477,8 @@ fun PantallaInicioStaff(
                         ) { pe.saniape.app.ui.abrirAjustesDeNotificaciones() }
                     }
                 }
+                }
+                if (!mostrarNegocio) avisosInicio()
 
                 if (mostrarNegocio) {
                     // ── 📊 NEGOCIO: los números del dueño (todo se toca y abre su detalle) ──
@@ -486,6 +493,7 @@ fun PantallaInicioStaff(
                             onCaja = onAbrirCaja, onReporte = onAbrirReporte, onAgenda = onIrAgenda,
                         )
                     }
+                    avisosInicio()
                 } else if (s != null) {
                     // ── 🪑 SALA DE ESPERA: quién sigue (con nombre), por profesional ──
                     if (sigueVisible) {
@@ -841,6 +849,27 @@ internal fun ComoVaElDia(
             Text(g.titulo, color = c.textoSuave, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
+    @Composable
+    fun lista(g: pe.saniape.app.data.staff.GrupoDelDia) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
+                    .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                r.de(g).forEach { f ->
+                    val detalle = if (g == pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON) {
+                        listOfNotNull(
+                            f.hora?.let { "era a las ${hora12(it)}" },
+                            pe.saniape.app.data.staff.diaCortoDe(f.pasoA)?.let { d -> "pasó al $d" + (f.pasoAHora?.let { h -> ", ${hora12(h)}" } ?: "") },
+                        ).joinToString(" · ")
+                    } else f.hora?.let { hora12(it) }.orEmpty()
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(f.nombre, color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Text(detalle, color = c.textoSuave, fontSize = 12.sp)
+                    }
+                }
+            }
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("CÓMO VA EL DÍA", color = c.textoSuave, fontSize = Sania.txt.mini, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -848,11 +877,14 @@ internal fun ComoVaElDia(
             contador(pe.saniape.app.data.staff.GrupoDelDia.POR_ATENDER, c.navy, Modifier.weight(1f))
             contador(pe.saniape.app.data.staff.GrupoDelDia.NO_VINIERON, c.error, Modifier.weight(1f))
         }
+        // La lista se abre pegada a su fila, no al final del bloque.
+        abierto?.takeIf { it == pe.saniape.app.data.staff.GrupoDelDia.ATENDIDOS || it == pe.saniape.app.data.staff.GrupoDelDia.POR_ATENDER || it == pe.saniape.app.data.staff.GrupoDelDia.NO_VINIERON }?.let { lista(it) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             contador(pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON, c.pend, Modifier.weight(1f))
             contador(pe.saniape.app.data.staff.GrupoDelDia.CANCELARON, c.textoSuave, Modifier.weight(1f))
             Spacer(Modifier.weight(1f))
         }
+        abierto?.takeIf { it == pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON || it == pe.saniape.app.data.staff.GrupoDelDia.CANCELARON }?.let { lista(it) }
         if (controles.isNotEmpty()) {
             Text(
                 "+${controles.size} control${if (controles.size == 1) "" else "es"} sin costo ${if (verControles) "▴" else "▾"}",
@@ -870,26 +902,6 @@ internal fun ComoVaElDia(
                             Spacer(Modifier.width(8.dp))
                             Text(f.hora?.let { hora12(it) }.orEmpty(), color = c.textoSuave, fontSize = 12.sp)
                         }
-                    }
-                }
-            }
-        }
-        abierto?.let { g ->
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
-                    .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                r.de(g).forEach { f ->
-                    val detalle = if (g == pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON) {
-                        listOfNotNull(
-                            f.hora?.let { "era a las ${hora12(it)}" },
-                            pe.saniape.app.data.staff.diaCortoDe(f.pasoA)?.let { d -> "pasó al $d" + (f.pasoAHora?.let { h -> ", ${hora12(h)}" } ?: "") },
-                        ).joinToString(" · ")
-                    } else f.hora?.let { hora12(it) }.orEmpty()
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(f.nombre, color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Spacer(Modifier.width(8.dp))
-                        Text(detalle, color = c.textoSuave, fontSize = 12.sp)
                     }
                 }
             }

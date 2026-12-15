@@ -165,7 +165,7 @@ fun PantallaPacientesNuevos(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "← Más", color = c.sobreNavy, fontSize = Sania.txt.pequeno,
+                            "← Volver", color = c.sobreNavy, fontSize = Sania.txt.pequeno,
                             modifier = Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp))
                                 .clickable { onSalir() }.padding(vertical = 2.dp),
                         )
