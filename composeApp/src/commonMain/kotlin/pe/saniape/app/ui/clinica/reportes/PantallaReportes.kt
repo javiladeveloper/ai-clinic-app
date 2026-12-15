@@ -681,7 +681,7 @@ private fun MensajeReportes(emoji: String, texto: String, textoAccion: String? =
 }
 
 /** Las pestañas de la página Reportes de la web (Gerencia queda en la web). */
-enum class VistaReportes { MesAMes, Rendimiento, Nuevos, Servicios, Metodos, Agendo, Cierres }
+enum class VistaReportes { MesAMes, Rendimiento, Nuevos, Servicios, Metodos, Agendo, Cierres, Deudores }
 
 /** Fila de pestañas compartida por las tres vistas (igual que la web): la activa va marcada. */
 @Composable
@@ -697,5 +697,6 @@ fun FilaVistasReportes(ctx: ContextoStaff, actual: VistaReportes, onVista: (Vist
         if (ctx.puede("finanzas")) ChipFiltro("💳 Métodos de pago", activo = actual == VistaReportes.Metodos) { onVista(VistaReportes.Metodos) }
         ChipFiltro("📞 Quién agendó", activo = actual == VistaReportes.Agendo) { onVista(VistaReportes.Agendo) }
         if (ctx.puede("finanzas")) ChipFiltro("🧮 Cierres de caja", activo = actual == VistaReportes.Cierres) { onVista(VistaReportes.Cierres) }
+        ChipFiltro("💸 Deudores", activo = actual == VistaReportes.Deudores) { onVista(VistaReportes.Deudores) }
     }
 }

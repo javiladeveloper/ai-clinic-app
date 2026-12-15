@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
@@ -92,6 +93,8 @@ fun PantallaInicioStaff(
     onBuscar: (() -> Unit)? = null,
     // Navegar a otra pantalla de la app (Primeros pasos: "Profesionales", "Agenda"…).
     onIr: (String) -> Unit = {},
+    /** Inicio «Negocio» del admin: abrir un reporte (Deudores, Métodos, Nuevos, Cierres, Mes a mes). */
+    onAbrirReporte: ((pe.saniape.app.ui.clinica.reportes.VistaReportes) -> Unit)? = null,
 ) = pe.saniape.app.tutoriales.PantallaTutorial("Inicio") {
     val c = Sania.colors
     // Muestra al instante lo último cargado (sobrevive al cambio de tab) y refresca en
@@ -290,10 +293,53 @@ fun PantallaInicioStaff(
         else pe.saniape.app.data.staff.CobroRepo.estadosPago(idsHoy)
     }
 
+    // 📊 Inicio «Negocio» (CLINICA GARCIA, 15/12/2026): el Admin (o quien ve
+    // reportes) mira números, no la agenda de recepción. Si además atiende, elige
+    // arriba «Negocio | Mi agenda» y se recuerda. Sin respuesta del servidor (caído
+    // o viejo) y sin nada guardado, queda el Inicio de siempre.
+    val negocioPosible = pe.saniape.app.data.staff.veInicioNegocio(ctx.esAdmin, ctx.puede("reportes"))
+    val conSelector = negocioPosible && ctx.miTerapeutaId != null
+    var vistaInicio by remember {
+        mutableStateOf(
+            if (pe.saniape.app.data.Preferencias.texto(CLAVE_VISTA_INICIO) == "mi_agenda") pe.saniape.app.data.staff.VistaInicio.MI_AGENDA
+            else pe.saniape.app.data.staff.VistaInicio.NEGOCIO,
+        )
+    }
+    val enNegocio = negocioPosible && (!conSelector || vistaInicio == pe.saniape.app.data.staff.VistaInicio.NEGOCIO)
+    // Mi agenda del Admin que atiende: el servidor le manda la clínica entera; aquí, lo suyo.
+    val miAgendaAdmin = conSelector && !enNegocio && stats?.esProfesional == false
+    var negocio by remember(sedeFiltro) { mutableStateOf(pe.saniape.app.data.staff.InicioNegocioRepo.cache) }
+    var falloNegocio by remember(sedeFiltro) { mutableStateOf(false) }
+    var metodosHoy by remember(sedeFiltro) { mutableStateOf<List<pe.saniape.app.data.staff.FilaMetodo>?>(null) }
+    var nuevosMes by remember(sedeFiltro) { mutableStateOf<Int?>(null) }
+    var recargaNegocio by remember { mutableStateOf(0) }
+    val atendidasAhora = stats?.agendaHoy?.count { it.estado == "Completada" } ?: 0
+    LaunchedEffect(enNegocio, sedeFiltro, pe.saniape.app.ui.Reanudacion.contador, recargaNegocio, atendidasAhora) {
+        if (!enNegocio) return@LaunchedEffect
+        val hoyIso = pe.saniape.app.data.staff.hoyClinicaIso()
+        val sede = sedeFiltro.ifBlank { null }
+        kotlinx.coroutines.coroutineScope {
+            val n = async { pe.saniape.app.data.staff.InicioNegocioRepo.cargar(sede) }
+            val m = async {
+                if (ctx.puede("finanzas")) pe.saniape.app.data.staff.MetodosPagoRepo.leer(
+                    pe.saniape.app.data.staff.Periodo(hoyIso, hoyIso), pe.saniape.app.data.staff.AgruparMetodos.DIA, sede,
+                ) else null
+            }
+            val nu = async {
+                (pe.saniape.app.data.staff.PacientesNuevosRepo.cargar(hoyIso.take(7), sede, null)
+                    as? pe.saniape.app.data.staff.ResultadoPacientesNuevos.Ok)?.reporte?.filas?.size
+            }
+            n.await()?.let { negocio = it; falloNegocio = false } ?: run { falloNegocio = true }
+            m.await()?.let { metodosHoy = it }
+            nu.await()?.let { nuevosMes = it }
+        }
+    }
+    val mostrarNegocio = enNegocio && !(falloNegocio && negocio == null)
+
     // 💵 Hoy en caja (CLINICA GARCIA, 14/12/2026; gemelo de HoyEnCaja.tsx): quien
     // cobra y no es un profesional vinculado ve si cada uno vino y pagó, sin la ficha.
     // Se vuelve a pedir si cambia alguna cita (estado / no asistió) o la sede.
-    val verCaja = ctx.puede("pagos") && stats?.esProfesional == false
+    val verCaja = ctx.puede("pagos") && stats?.esProfesional == false && !miAgendaAdmin
     val firmaCaja = stats?.agendaHoy?.map { "${it.id}:${it.estado}:${it.noAsistio}" }?.sorted()?.joinToString("|").orEmpty()
     var dineroHoy by remember(sedeFiltro) { mutableStateOf<pe.saniape.app.data.staff.DineroDelDia?>(null) }
     var citaDinero by remember { mutableStateOf<CitaAgenda?>(null) }
@@ -328,7 +374,13 @@ fun PantallaInicioStaff(
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.navy) }
                 return@Column
             }
-            val s = stats
+            // Mi agenda del Admin que atiende: solo sus citas de hoy.
+            val s = stats?.let { st ->
+                if (!miAgendaAdmin) st else {
+                    val mias = st.agendaHoy.filter { it.terapeutaId == ctx.miTerapeutaId }
+                    st.copy(agendaHoy = mias, citasHoy = mias.count { it.estado != "Cancelada" })
+                }
+            }
 
             // Pull-to-refresh: deslizar hacia abajo recarga stats + notificaciones.
             var refrescando by remember { mutableStateOf(false) }
@@ -344,6 +396,7 @@ fun PantallaInicioStaff(
                         notifs = runCatching { pe.saniape.app.data.staff.NotificacionesRepo.listar() }.getOrDefault(notifs)
                         metas = pe.saniape.app.data.staff.MetasRepo.mias()
                         recargaMetaDia++
+                        recargaNegocio++
                         refrescando = false
                     }
                 },
@@ -364,6 +417,15 @@ fun PantallaInicioStaff(
                         )
                         Text(fechaHumanaHoy() + if (navidad) " · ¡Felices fiestas!" else "", color = c.textoSuave, fontSize = Sania.txt.pequeno)
                         if (navidad) GuirnaldaNavidad(colorCable = c.textoSuave, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+
+                if (conSelector) {
+                    item(key = "selector-inicio") {
+                        SelectorVistaInicio(vistaInicio) { v ->
+                            vistaInicio = v
+                            pe.saniape.app.data.Preferencias.setTexto(CLAVE_VISTA_INICIO, if (v == pe.saniape.app.data.staff.VistaInicio.MI_AGENDA) "mi_agenda" else "negocio")
+                        }
                     }
                 }
 
@@ -411,7 +473,20 @@ fun PantallaInicioStaff(
                     }
                 }
 
-                if (s != null) {
+                if (mostrarNegocio) {
+                    // ── 📊 NEGOCIO: los números del dueño (todo se toca y abre su detalle) ──
+                    item(key = "negocio") {
+                        val base = pe.saniape.app.data.staff.resumenDelDia(s?.agendaHoy.orEmpty(), s?.reprogramadasHoy.orEmpty())
+                        val (dia, controles) = pe.saniape.app.data.staff.separarSinCosto(base, negocio?.atendidos?.sinCostoIds.orEmpty().toSet())
+                        VistaNegocio(
+                            ctx = ctx, datos = negocio, fallo = falloNegocio,
+                            cajaHoy = dineroHoy?.resumen, dia = dia, controles = controles,
+                            citasHoy = s?.agendaHoy?.count { it.estado != "Cancelada" } ?: 0,
+                            metodosHoy = metodosHoy, nuevosMes = nuevosMes, dinero = dineroTxt,
+                            onCaja = onAbrirCaja, onReporte = onAbrirReporte, onAgenda = onIrAgenda,
+                        )
+                    }
+                } else if (s != null) {
                     // ── 🪑 SALA DE ESPERA: quién sigue (con nombre), por profesional ──
                     if (sigueVisible) {
                         val gruposSala = gruposSalaDeAgenda(
@@ -742,10 +817,15 @@ private fun StatCard(
  * Cinco contadores en dos filas; tocar uno abre la lista con los nombres.
  */
 @Composable
-private fun ComoVaElDia(r: pe.saniape.app.data.staff.ResumenDelDia) {
+internal fun ComoVaElDia(
+    r: pe.saniape.app.data.staff.ResumenDelDia,
+    /** Inicio «Negocio»: atenciones de S/ 0 (controles), fuera de «Atendidos». */
+    controles: List<pe.saniape.app.data.staff.FilaDelDia> = emptyList(),
+) {
     if (r.total == 0) return
     val c = Sania.colors
     var abierto by remember { mutableStateOf<pe.saniape.app.data.staff.GrupoDelDia?>(null) }
+    var verControles by remember { mutableStateOf(false) }
     @Composable
     fun contador(g: pe.saniape.app.data.staff.GrupoDelDia, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
         val n = r.de(g).size
@@ -772,6 +852,27 @@ private fun ComoVaElDia(r: pe.saniape.app.data.staff.ResumenDelDia) {
             contador(pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON, c.pend, Modifier.weight(1f))
             contador(pe.saniape.app.data.staff.GrupoDelDia.CANCELARON, c.textoSuave, Modifier.weight(1f))
             Spacer(Modifier.weight(1f))
+        }
+        if (controles.isNotEmpty()) {
+            Text(
+                "+${controles.size} control${if (controles.size == 1) "" else "es"} sin costo ${if (verControles) "▴" else "▾"}",
+                color = c.textoSuave, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.tocable { verControles = !verControles; abierto = null }.padding(vertical = 2.dp),
+            )
+            if (verControles) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
+                        .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    controles.forEach { f ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(f.nombre, color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(8.dp))
+                            Text(f.hora?.let { hora12(it) }.orEmpty(), color = c.textoSuave, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
         }
         abierto?.let { g ->
             Column(
@@ -895,3 +996,6 @@ private fun TarjetaMeta(meta: pe.saniape.app.data.staff.AvanceMeta) {
         }
     }
 }
+
+/** Preferencia local: el Inicio que eligió quien dirige y además atiende. */
+private const val CLAVE_VISTA_INICIO = "inicio_vista"

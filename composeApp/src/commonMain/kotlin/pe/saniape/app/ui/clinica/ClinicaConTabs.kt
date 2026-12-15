@@ -410,6 +410,8 @@ fun ClinicaConTabs(
                         onAbrirCaja = if (contexto.puede("pagos")) ({ verCaja = true }) else null,
                         onBuscar = if (verPacientes) ({ verBuscador = true }) else null,
                         onIr = { irA(it) },
+                        // 📊 Inicio «Negocio» del admin: cada número abre su reporte.
+                        onAbrirReporte = if (contexto.puede("reportes")) ({ vistaReportes = it }) else null,
                     )
                     TabClinica.Agenda -> pe.saniape.app.tutoriales.PantallaTutorial("Agenda") { PantallaAgenda(
                         ctx = contexto,
@@ -427,7 +429,7 @@ fun ClinicaConTabs(
                         onCerrarSesion = onCerrarSesion,
                         // Recargar el contexto maestro tras cambiar de clínica → header, ✓,
                         // pacientes y permisos pasan todos a la nueva clínica activa.
-                        onCambioClinica = { pe.saniape.app.data.staff.DashboardRepo.limpiarCache(); pe.saniape.app.data.staff.OdontogramaRepo.limpiarCache(); pe.saniape.app.data.staff.FotosRepo.limpiarCache(); pe.saniape.app.data.staff.ChipsRepo.limpiar(); pe.saniape.app.data.staff.FrasesCampoRepo.limpiar(); tab = TabClinica.Inicio; intento++ },
+                        onCambioClinica = { pe.saniape.app.data.staff.DashboardRepo.limpiarCache(); pe.saniape.app.data.staff.InicioNegocioRepo.limpiarCache(); pe.saniape.app.data.staff.OdontogramaRepo.limpiarCache(); pe.saniape.app.data.staff.FotosRepo.limpiarCache(); pe.saniape.app.data.staff.ChipsRepo.limpiar(); pe.saniape.app.data.staff.FrasesCampoRepo.limpiar(); tab = TabClinica.Inicio; intento++ },
                         onAbrirSesiones = if (contexto.puede("sesiones")) ({ verSesiones = true }) else null,
                         onAbrirCaja = if (contexto.puede("pagos")) ({ verCaja = true }) else null,
                         onAbrirAsistencia = if (contexto.asistenciaActiva) ({ verAsistencia = true }) else null,
@@ -560,6 +562,9 @@ fun ClinicaConTabs(
                             ctx = contexto, onSalir = { vistaReportes = null }, onVista = irVista,
                         )
                         pe.saniape.app.ui.clinica.reportes.VistaReportes.Cierres -> pe.saniape.app.ui.clinica.reportes.PantallaCierresCaja(
+                            ctx = contexto, onSalir = { vistaReportes = null }, onVista = irVista,
+                        )
+                        pe.saniape.app.ui.clinica.reportes.VistaReportes.Deudores -> pe.saniape.app.ui.clinica.reportes.PantallaDeudores(
                             ctx = contexto, onSalir = { vistaReportes = null }, onVista = irVista,
                         )
                     }
