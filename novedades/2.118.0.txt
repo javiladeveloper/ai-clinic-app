@@ -1,0 +1,7 @@
+El dueño ve su negocio en números desde el Inicio.
+---
+• 📊 Inicio «Negocio» para el administrador: dinero de hoy y del mes, quién debe y lo atendido, con el selector Negocio | Mi agenda.
+• 🎯 Meta del mes: cuánto falta para el siguiente bloque y el premio (si la clínica la configuró).
+• 👥 Si un paciente tiene varias citas el mismo día, van juntas en una fila que se abre.
+• 💰 Deudores suma lo que deben en productos, y al crear una cita te avisa si el paciente debe.
+---
