@@ -1,5 +1,7 @@
 package pe.saniape.app.ui.clinica
 
+import pe.saniape.app.data.staff.horaPrincipal
+import pe.saniape.app.data.staff.resumen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateIntAsState
@@ -314,6 +316,7 @@ fun PantallaInicioStaff(
     var nuevosMes by remember(sedeFiltro) { mutableStateOf<Int?>(null) }
     var metaMes by remember(sedeFiltro) { mutableStateOf<pe.saniape.app.data.staff.MetaDelMes?>(null) }
     var recargaNegocio by remember { mutableStateOf(0) }
+    var gruposAbiertos by remember { mutableStateOf(setOf<String>()) }
     val atendidasAhora = stats?.agendaHoy?.count { it.estado == "Completada" } ?: 0
     LaunchedEffect(enNegocio, sedeFiltro, pe.saniape.app.ui.Reanudacion.contador, recargaNegocio, atendidasAhora) {
         if (!enNegocio) return@LaunchedEffect
@@ -650,13 +653,31 @@ fun PantallaInicioStaff(
                             }
                         }
                     } else {
-                        items(s.agendaHoy) { cita ->
+                        // Una cita: la fila de siempre (con su dinero si quien mira ve la caja).
+                        val filaCita: @Composable (CitaAgenda) -> Unit = { cita ->
                             val d = if (verCaja) dineroHoy?.citas?.get(cita.id) else null
                             if (d != null) {
                                 FilaAgendaDinero(cita, d, pe.saniape.app.data.staff.chipDinero(d, d.asistencia, dineroTxt)) { citaDinero = cita }
                             } else {
                                 FilaAgenda(cita, onClick = { onAbrirCita(cita.id) },
                                     yaPago = pe.saniape.app.data.staff.yaPagoConRespaldo(cita.estado, estadosPagoHoy[cita.id]?.estado, cita.yaPago))
+                            }
+                        }
+                        // 👥 Varias citas del mismo paciente hoy: una fila que se abre (García 15/12/2026).
+                        val filasAgenda = pe.saniape.app.data.staff.agruparAgendaPorPaciente(s.agendaHoy)
+                        items(filasAgenda, key = { f ->
+                            when (f) {
+                                is pe.saniape.app.data.staff.FilaAgendaHoy.Sola -> "cita-${f.cita.id}"
+                                is pe.saniape.app.data.staff.FilaAgendaHoy.Grupo -> "grupo-${f.clave}"
+                            }
+                        }) { f ->
+                            when (f) {
+                                is pe.saniape.app.data.staff.FilaAgendaHoy.Sola -> filaCita(f.cita)
+                                is pe.saniape.app.data.staff.FilaAgendaHoy.Grupo -> FilaGrupoAgenda(
+                                    f, abierto = f.clave in gruposAbiertos,
+                                    onAlternar = { gruposAbiertos = if (f.clave in gruposAbiertos) gruposAbiertos - f.clave else gruposAbiertos + f.clave },
+                                    fila = filaCita,
+                                )
                             }
                         }
                     }
@@ -907,6 +928,43 @@ internal fun ComoVaElDia(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** 👥 Un paciente con varias atenciones hoy: nombre, cuántas y en qué van; se abre con un toque. */
+@Composable
+private fun FilaGrupoAgenda(
+    g: pe.saniape.app.data.staff.FilaAgendaHoy.Grupo,
+    abierto: Boolean,
+    onAlternar: () -> Unit,
+    fila: @Composable (CitaAgenda) -> Unit,
+) {
+    val c = Sania.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().tarjeta(Sania.shape.sm)
+                .border(1.dp, if (abierto) c.navy else c.borde, RoundedCornerShape(Sania.shape.sm.dp))
+                .tocable { onAlternar() }.padding(Sania.dim.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(hora12(g.horaPrincipal()), color = c.navy, fontSize = Sania.txt.cuerpo, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.padding(horizontal = 6.dp))
+            Column(Modifier.weight(1f)) {
+                Text(g.paciente, color = c.texto, fontSize = Sania.txt.cuerpo, fontWeight = FontWeight.SemiBold)
+                Text(g.resumen(), color = c.textoSuave, fontSize = 12.sp)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp)).background(c.chipBg)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text("${g.citas.size} ${if (abierto) "▴" else "▾"}", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (abierto) {
+            Column(Modifier.fillMaxWidth().padding(start = Sania.dim.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                g.citas.forEach { fila(it) }
             }
         }
     }

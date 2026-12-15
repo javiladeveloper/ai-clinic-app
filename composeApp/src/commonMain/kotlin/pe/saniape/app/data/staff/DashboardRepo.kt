@@ -36,6 +36,8 @@ data class CitaAgenda(
     val noAsistio: Boolean = false,
     val llegadaAt: String? = null,
     val consultaAt: String? = null,
+    /** Para agrupar las varias citas del mismo paciente en el día (15/12/2026). Ausente = null. */
+    val pacienteId: String? = null,
 )
 
 /** Stats del dashboard (server-side, ya filtrados por miTerapeutaId si aplica). */
@@ -74,6 +76,7 @@ fun citaAgendaDeJson(a: JsonObject): CitaAgenda? {
         noAsistio = s("noAsistio") == "true",
         llegadaAt = s("llegadaAt")?.takeIf { it.isNotBlank() },
         consultaAt = s("consultaAt")?.takeIf { it.isNotBlank() },
+        pacienteId = s("pacienteId")?.takeIf { it.isNotBlank() },
     )
 }
 
