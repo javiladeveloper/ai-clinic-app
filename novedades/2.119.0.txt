@@ -1,0 +1,7 @@
+La agenda te muestra qué días tienen citas y la tarjeta dice si es del tratamiento.
+---
+• 📅 En la tira de días de la Agenda, un punto marca los días que tienen citas.
+• 🏷️ La tarjeta de la cita dice si es parte de un tratamiento, por ejemplo «Tratamiento · Procedimiento #1».
+• 🔔 «Llegó» ahora dice «Marcar llegada», para que no parezca que el paciente ya llegó.
+• 🧰 Al cerrar una atención, si quitas lo que se usó, se devuelve al stock.
+---
