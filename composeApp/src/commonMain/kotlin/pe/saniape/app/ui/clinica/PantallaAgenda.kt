@@ -805,7 +805,8 @@ fun PantallaAgenda(
                 // el calendario va DENTRO de la lista, así se desplaza con ella y la
                 // línea de tiempo no queda aplastada (ni con letra grande).
                 if (!vm.calendarioAbierto) {
-                    TiraDias(hoy = vm.hoy, seleccionado = vm.fechaSel, onSeleccionar = { vm.seleccionarDia(it) })
+                    TiraDias(hoy = vm.hoy, seleccionado = vm.fechaSel, onSeleccionar = { vm.seleccionarDia(it) },
+                        conteos = vm.conteosTira, onRango = { a, b -> vm.asegurarMesesTira(a, b) })
                 }
                 // Recepción, a un toque: el día de cada profesional, lo cobrado hoy y la caja.
                 Row(

@@ -980,12 +980,62 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
      */
     private val conteosMesDerivado = androidx.compose.runtime.derivedStateOf {
         val filas = mesLeidoVisible?.filas ?: return@derivedStateOf emptyMap()
+        conteosConFiltros(filas)
+    }
+    val conteosMes: Map<String, pe.saniape.app.data.staff.ConteoDia> get() = conteosMesDerivado.value
+
+    // ── Punto de «hay citas» en la tira de días (16/12/2026, como la web) ──
+    /** Los meses que cubre la tira que se ve (1 o 2: puede cruzar de mes). */
+    private var mesesTira by mutableStateOf<List<pe.saniape.app.data.staff.MesAgenda>>(emptyList())
+    private val trabajosTira = HashMap<String, kotlinx.coroutines.Job>()
+
+    /** Conteo por día de los meses de la tira, con los MISMOS filtros que la agenda. */
+    private val conteosTiraDerivado = androidx.compose.runtime.derivedStateOf {
+        versionCacheMes
+        val filas = mesesTira.flatMap { cacheMes.datos(claveMes(it))?.filas.orEmpty() }
+        if (filas.isEmpty()) emptyMap() else conteosConFiltros(filas)
+    }
+    val conteosTira: Map<String, pe.saniape.app.data.staff.ConteoDia> get() = conteosTiraDerivado.value
+
+    /** La tira avisa qué días muestra; se leen sus meses si no están frescos. */
+    fun asegurarMesesTira(desdeIso: String, hastaIso: String) {
+        val meses = pe.saniape.app.data.staff.mesesEntre(desdeIso, hastaIso)
+        if (meses != mesesTira) mesesTira = meses
+        cargarMesesTira()
+    }
+
+    /**
+     * Lee en segundo plano los meses de la tira. Nunca toca los avisos del
+     * calendario (cargando/error): si falla, la tira se ve igual, sin puntos.
+     * Si el calendario ya está leyendo ese mes, se espera a lo suyo.
+     */
+    private fun cargarMesesTira() {
+        for (mes in mesesTira) {
+            val clave = claveMes(mes)
+            if (cacheMes.fresco(clave) || cacheMes.enCurso(clave)) continue
+            if (trabajosTira[clave]?.isActive == true) continue
+            val turno = cacheMes.empezar(clave)
+            val conServicio = necesitaServicioMes
+            trabajosTira[clave] = viewModelScope.launch {
+                val r = runCatching { AgendaRepo.filasDelMes(mes, ctx.profesionalFijo, conServicio) }
+                val activo = kotlinx.coroutines.currentCoroutineContext().isActive
+                cacheMes.terminar(clave, turno, if (activo) r.getOrNull() else null)
+                versionCacheMes++
+                trabajosTira.remove(clave)
+            }
+        }
+    }
+
+    /** Los filtros de la agenda (tipo, profesional, especialidad, estado) sobre filas del mes. */
+    private fun conteosConFiltros(
+        filas: List<pe.saniape.app.data.staff.FilaCitaMes>,
+    ): Map<String, pe.saniape.app.data.staff.ConteoDia> {
         val sel = seleccionEspecialidades
         val ofrecidos = especialidades.map { it.id }.toSet()
         val tipo = filtroTipo
         val ter = filtroTerapeuta
         val esps = espsPorTerapeuta
-        pe.saniape.app.data.staff.conteosPorDia(filas, filtroEstado) { f ->
+        return pe.saniape.app.data.staff.conteosPorDia(filas, filtroEstado) { f ->
             (tipo == null || f.tipo == tipo) &&
                 (ter == null || f.terapeutaId == ter) &&
                 (sel.isEmpty() || pe.saniape.app.data.staff.pasaFiltroEspecialidad(
@@ -999,7 +1049,6 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
                 ))
         }
     }
-    val conteosMes: Map<String, pe.saniape.app.data.staff.ConteoDia> get() = conteosMesDerivado.value
 
     fun alternarCalendario() {
         if (calendarioAbierto) cerrarCalendario()
@@ -1088,6 +1137,7 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
             cacheMes.vencer(mesesPorVencer)
             mesesPorVencer = emptySet()
             if (calendarioAbierto) cargarMes(mesVisible)
+            cargarMesesTira()
         }
     }
 
@@ -1095,7 +1145,7 @@ class AgendaViewModel(private val ctx: ContextoStaff) : ViewModel() {
     fun reintentarMes() = cargarMes(mesVisible)
 
     /** Cambió la sede o el filtro de especialidad (otra clave): pide ese mes si hace falta. */
-    private fun asegurarMes() { if (calendarioAbierto) cargarMes(mesVisible) }
+    private fun asegurarMes() { if (calendarioAbierto) cargarMes(mesVisible); cargarMesesTira() }
 
     /**
      * Fecha de la cita recién agendada cuando NO es el día que se está mirando:

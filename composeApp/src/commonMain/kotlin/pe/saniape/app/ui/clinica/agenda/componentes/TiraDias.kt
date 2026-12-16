@@ -27,6 +27,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import pe.saniape.app.data.staff.ConteoDia
+import pe.saniape.app.data.staff.hayCitas
 import pe.saniape.app.ui.clinica.agenda.iso
 import pe.saniape.app.ui.theme.Sania
 
@@ -42,12 +47,21 @@ private val DIAS_ES = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
  * arma alrededor de ese día, y se desplaza solo si el día no quedó a la vista.
  */
 @Composable
-fun TiraDias(hoy: String, seleccionado: String, onSeleccionar: (String) -> Unit) {
+fun TiraDias(
+    hoy: String,
+    seleccionado: String,
+    onSeleccionar: (String) -> Unit,
+    /** Conteo por día: el día con citas lleva un punto, como la web (16/12/2026). */
+    conteos: Map<String, ConteoDia> = emptyMap(),
+    /** Avisa qué días muestra la tira (primero, último) para leer sus meses. */
+    onRango: (String, String) -> Unit = { _, _ -> },
+) {
     val c = Sania.colors
     // La base vive mientras viva la tira; se mueve SOLO si el elegido queda fuera.
     val baseGuardada = remember(hoy) { arrayOf(hoy) }
     val base = pe.saniape.app.data.staff.baseTiraDias(baseGuardada[0], seleccionado).also { baseGuardada[0] = it }
     val dias = remember(base) { construirDias(base, offset = -2, n = 15) }
+    LaunchedEffect(dias) { onRango(dias.first().iso, dias.last().iso) }
     val estado = rememberLazyListState()
     LaunchedEffect(base, seleccionado) {
         val i = dias.indexOfFirst { it.iso == seleccionado }
@@ -66,7 +80,7 @@ fun TiraDias(hoy: String, seleccionado: String, onSeleccionar: (String) -> Unit)
         itemsIndexed(dias, key = { _, d -> d.iso }) { _, dia ->
             val activo = dia.iso == seleccionado
             Column(
-                Modifier.size(width = 52.dp, height = 64.dp)
+                Modifier.size(width = 52.dp, height = 70.dp)
                     .clip(RoundedCornerShape(Sania.shape.md.dp))
                     .background(if (activo) c.navy else c.superficie)
                     .border(if (dia.iso == hoy && !activo) 2.dp else 1.dp,
@@ -79,6 +93,17 @@ fun TiraDias(hoy: String, seleccionado: String, onSeleccionar: (String) -> Unit)
                 Text(dia.diaSemana, color = if (activo) c.sobreNavy else c.textoSuave, fontSize = 11.sp)
                 Text(dia.diaMes, color = if (activo) c.sobreNavy else c.texto,
                     fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                // Punto de «hay citas»; sin citas queda el hueco, así los números no saltan.
+                Box(
+                    Modifier.padding(top = 3.dp).size(5.dp).clip(CircleShape)
+                        .background(
+                            when {
+                                !hayCitas(conteos[dia.iso]) -> Color.Transparent
+                                activo -> c.sobreNavy
+                                else -> c.lav
+                            },
+                        ),
+                )
             }
         }
     }

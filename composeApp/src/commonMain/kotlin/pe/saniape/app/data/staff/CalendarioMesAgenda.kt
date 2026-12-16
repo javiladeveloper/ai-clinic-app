@@ -189,6 +189,25 @@ fun baseTiraDias(baseActual: String, seleccionado: String, antes: Int = 2, despu
     return if (dif in -antes..despues) baseActual else seleccionado
 }
 
+/**
+ * Los meses que toca un rango de días (la tira de la agenda puede cruzar de
+ * mes: 20/12 → 03/01 son dos). Vacío si el rango no se entiende o va al revés.
+ */
+fun mesesEntre(desdeIso: String, hastaIso: String): List<MesAgenda> {
+    val a = MesAgenda.de(desdeIso) ?: return emptyList()
+    val b = MesAgenda.de(hastaIso) ?: return emptyList()
+    if (b.anio * 12 + b.mes < a.anio * 12 + a.mes) return emptyList()
+    val out = mutableListOf(a)
+    while (out.last() != b && out.size < 24) out.add(out.last().siguiente())
+    return out
+}
+
+/**
+ * ¿El día lleva el punto de «hay citas» en la tira? (16/12/2026, como la web).
+ * Solo con citas activas: las canceladas ya no ocupan la agenda.
+ */
+fun hayCitas(conteo: ConteoDia?): Boolean = (conteo?.total ?: 0) > 0
+
 // ── Lectura del mes: filas, paginado y caché ──
 
 /** Fila liviana desde el JSON de PostgREST (tolerante: lo que falte queda null/vacío). */
