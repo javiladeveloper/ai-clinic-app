@@ -89,6 +89,8 @@ fun TarjetaCita(
     llegoSimple: Boolean = false,
     /** Plan con aviso al profesional o sala en uso hoy: ese «🔔 Llegó» va a la vista (secundaria). */
     llegoALaVista: Boolean = false,
+    /** Quien mira es el profesional que atiende: llegada y confirmar, a «⋯ Más» ([ContextoStaff.soloAtencion]). */
+    soloAtencion: Boolean = false,
     /**
      * La cita va por la consulta guiada (especialidad médica, no dental). Decide
      * "▶ Atender" vs "✓ Completar" AUNQUE no haya sala de espera (otro día, o la
@@ -356,6 +358,7 @@ fun TarjetaCita(
                     !odontologia && !medica && !nutricion,
                 llegoSimple = llegoSimple && cita.pacienteId != null,
                 llegoALaVista = llegoALaVista,
+                soloAtencion = soloAtencion,
                 sala = salaEf?.takeIf { cita.pacienteId != null }?.let {
                     SalaAcciones(it.etapa, it.triajeOn, it.medica, it.marcando, triajeHecho = it.atencion?.triajeAt != null,
                         // El dato de la CLÍNICA (no el recortado por permiso): recepción sin

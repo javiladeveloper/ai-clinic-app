@@ -463,4 +463,38 @@ class AccionesCitaTest {
         assertTrue(p.enMenu.any { it.accion == AccionTarjeta.Llego })
         assertTrue(p.enMenu.none { it.accion == AccionTarjeta.PasarEvaluacion })
     }
+
+    // ── El médico ve lo suyo (16/12/2026): llegada y confirmar son de recepción ──
+
+    @Test
+    fun alMedicoPorLlegarLePrincipalEsAtenderYLaCampanaVaAlMenu() {
+        val p = planAccionesCita(EntradaAccionesCita(
+            estado = "Pendiente", tipo = "Consulta", soloAtencion = true,
+            sala = SalaAcciones(EtapaLlegada.POR_LLEGAR, triajeOn = true, medica = true, clinicaConTriaje = true),
+        ))
+        assertEquals(AccionTarjeta.Atender, p.primaria?.accion)
+        assertTrue(p.visibles.none { it.accion == AccionTarjeta.Llego || it.accion == AccionTarjeta.Confirmar })
+        assertTrue(p.enMenu.any { it.accion == AccionTarjeta.Llego })
+        assertTrue(p.enMenu.any { it.accion == AccionTarjeta.Confirmar })
+    }
+
+    @Test
+    fun alMedicoSinSalaConfirmarNoVaALaVista() {
+        val p = planAccionesCita(EntradaAccionesCita(
+            estado = "Pendiente", tipo = "Sesión", soloAtencion = true,
+            llegoSimple = true, llegoALaVista = true,
+        ))
+        assertEquals(AccionTarjeta.Completar, p.primaria?.accion)
+        assertTrue(p.visibles.none { it.accion == AccionTarjeta.Llego || it.accion == AccionTarjeta.Confirmar })
+        assertTrue(p.enMenu.any { it.accion == AccionTarjeta.Llego })
+    }
+
+    @Test
+    fun recepcionSigueViendoLaCampanaDePrincipal() {
+        val p = planAccionesCita(EntradaAccionesCita(
+            estado = "Confirmada", tipo = "Consulta",
+            sala = SalaAcciones(EtapaLlegada.POR_LLEGAR, triajeOn = true, medica = true, clinicaConTriaje = true),
+        ))
+        assertEquals(AccionTarjeta.Llego, p.primaria?.accion)
+    }
 }

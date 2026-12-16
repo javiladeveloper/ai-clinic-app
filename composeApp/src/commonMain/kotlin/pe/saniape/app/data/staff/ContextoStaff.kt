@@ -346,6 +346,14 @@ data class ContextoStaff(
     /** ¿Es Admin? (puede editar/borrar pagos; recepción solo registra). */
     val esAdmin: Boolean get() = rol == "Admin"
 
+    /**
+     * Quien mira es el PROFESIONAL que atiende (vinculado y no Admin), no
+     * recepción: en la tarjeta de la cita su botón es ▶ Atender / ✓ Completar y
+     * «🔔 Marcar llegada» / «✓ Confirmar» van a «⋯ Más» (16/12/2026). Gemela de
+     * `esSoloAtencion` (lib/acciones-cita.ts).
+     */
+    val soloAtencion: Boolean get() = !esAdmin && miTerapeutaId != null
+
     /** Vista clínica: sin permiso de pacientes pero con sesiones/citas. */
     val modoClinico: Boolean get() = !permisos.pacientes && (permisos.sesiones || permisos.citas)
 

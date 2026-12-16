@@ -147,6 +147,13 @@ data class EntradaAccionesCita(
      * «⋯ Más».
      */
     val llegoALaVista: Boolean = false,
+    /**
+     * Quien mira es el profesional que atiende ([ContextoStaff.soloAtencion]):
+     * marcar la llegada y confirmar son de recepción → a «⋯ Más», y el cierre es
+     * la principal aunque el paciente aún no llegue (Jonathan 16/12/2026: «en el
+     * rol de médico deberíamos dejar cosas que ellos puedan usar»).
+     */
+    val soloAtencion: Boolean = false,
     /** Consulta guiada por especialidad (sin depender de la sala de espera). */
     val medica: Boolean = false,
     /**
@@ -379,6 +386,8 @@ fun planAccionesCita(e: EntradaAccionesCita): PlanAccionesCita {
             val porLlegarConTriaje = sala != null && sala.etapa == EtapaLlegada.POR_LLEGAR && sala.clinicaConTriaje
             val faltaTriaje = sala != null && sala.etapa == EtapaLlegada.LLEGO && sala.triajeOn
             when {
+                // El profesional que atiende no espera a que recepción marque la llegada.
+                porLlegarConTriaje && e.soloAtencion -> cierre ?: de(AccionTarjeta.Llego)
                 porLlegarConTriaje -> de(AccionTarjeta.Llego) ?: cierre
                 // El triaje es OPCIONAL (DALU 18/11/2026: «si quieren lo skipean»):
                 // el cierre manda y el triaje va de secundaria. Gemelo de la web.
@@ -424,7 +433,10 @@ fun planAccionesCita(e: EntradaAccionesCita): PlanAccionesCita {
         )
         else -> emptyList()
     }
-    val secundaria = candidatasSecundaria.filterNotNull().firstOrNull { it != primaria }
+    // Lo de recepción no va a la vista del profesional que atiende (queda en «⋯ Más»).
+    val deRecepcion = setOf(AccionTarjeta.Llego, AccionTarjeta.Confirmar)
+    val secundaria = candidatasSecundaria.filterNotNull()
+        .firstOrNull { it != primaria && !(e.soloAtencion && it.accion in deRecepcion) }
 
     // 💰 compacto: solo con deuda (cobro de la cita o saldo del paquete).
     val cobro = de(AccionTarjeta.Cobrar) ?: de(AccionTarjeta.AbonarPaquete)

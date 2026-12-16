@@ -1311,6 +1311,7 @@ fun PantallaAgenda(
                                 // o a la vista con el plan con avisos / la sala en uso hoy.
                                 llegoSimple = vm.ofreceLlegoSimple(cita),
                                 llegoALaVista = llegoVista,
+                                soloAtencion = ctx.soloAtencion,
                                 sala = vm.etapaDe(cita)?.let { etapa ->
                                     // La misma llegada que la franja (atención + la de la cita).
                                     val a = vm.atencionSalaDe(cita)
