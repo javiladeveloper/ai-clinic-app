@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import pe.saniape.app.data.staff.InventarioCierre
 import pe.saniape.app.data.staff.InventarioRepo
 import pe.saniape.app.data.staff.ProductoConsumoApp
+import pe.saniape.app.data.staff.debeEnviarConsumo
 import pe.saniape.app.data.staff.itemsDeConsumo
 import pe.saniape.app.data.staff.recetaDeServicioApp
 import pe.saniape.app.ui.Toaster
@@ -84,8 +85,9 @@ private val alcanceConsumo = CoroutineScope(SupervisorJob() + Dispatchers.Defaul
  */
 fun consumoTrasCompletar(ok: Boolean, citaId: String?, sesionId: String?) {
     val items = itemsDeConsumo(ConsumoCierre.cantidades.toMap())
+    val recetaPropuesta = ConsumoCierre.deReceta
     ConsumoCierre.reiniciar()
-    if (!ok || !ConsumoCierre.activo || items.isEmpty()) return
+    if (!ok || !ConsumoCierre.activo || !debeEnviarConsumo(items, recetaPropuesta)) return
     alcanceConsumo.launch {
         val error = InventarioRepo.registrarConsumo(citaId, sesionId, items)
         if (error != null) Toaster.error("La sesión se completó, pero el inventario no se descontó ($error). Regístralo en la web: Productos → Inventario clínico.")

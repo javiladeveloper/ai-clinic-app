@@ -74,9 +74,21 @@ fun itemsDeConsumo(cantidades: Map<String, String>): List<Pair<String, Double>> 
 /** El cuerpo de «lo usado en una sesión»: el servidor deduce profesional, fecha y consultorio. Puro. */
 fun cuerpoConsumoSesion(citaId: String?, sesionId: String?, items: List<Pair<String, Double>>): JsonObject = buildJsonObject {
     put("consumos", JsonArray(items.map { (id, n) -> buildJsonObject { put("productoId", id); put("cantidad", n) } }))
+    // Gemela de pedidoConsumoCierre (web, 15/12): lo anotado REEMPLAZA lo que la base ya
+    // descontó por la receta al completar; una lista vacía = «no se usó nada» y se devuelve.
+    put("conciliar", true)
     if (!citaId.isNullOrBlank()) put("citaId", citaId)
     if (!sesionId.isNullOrBlank()) put("sesionId", sesionId)
 }
+
+/**
+ * ¿Se manda el consumo al cerrar? Si hay algo anotado, sí. Si está vacío, solo cuando la
+ * receta se llegó a proponer (la vaciaron a propósito → se devuelve lo descontado). Si el
+ * bloque nunca mostró la receta (sin red, sin receta), no se manda nada y la base conserva
+ * el descuento de la receta.
+ */
+fun debeEnviarConsumo(items: List<Pair<String, Double>>, recetaPropuesta: Boolean): Boolean =
+    items.isNotEmpty() || recetaPropuesta
 
 /**
  * 🧰 Inventario clínico en la app (26/11/2026): solo anotar lo usado al cerrar
@@ -106,7 +118,6 @@ object InventarioRepo {
 
     /** null = registrado; si no, el motivo para decírselo a quien cerró la sesión. */
     suspend fun registrarConsumo(citaId: String?, sesionId: String?, items: List<Pair<String, Double>>): String? {
-        if (items.isEmpty()) return null
         val tk = token() ?: return "tu sesión expiró"
         return try {
             val resp = http.post("${Supabase.SITE_URL}/api/staff/inventario") {

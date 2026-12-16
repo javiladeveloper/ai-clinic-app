@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -83,5 +84,23 @@ class InventarioRepoTest {
         assertEquals("\"p1\"", item["productoId"].toString())
         assertEquals("20.0", item["cantidad"].toString())
         assertEquals("\"c1\"", cuerpoConsumoSesion("c1", "", emptyList())["citaId"].toString())
+    }
+
+    @Test
+    fun elCuerpoConciliaComoLaWeb() {
+        // Lo anotado reemplaza lo que la base descontó por la receta (gemela de pedidoConsumoCierre).
+        assertEquals("true", cuerpoConsumoSesion(null, "s1", listOf("p1" to 20.0))["conciliar"].toString())
+        val vacio = cuerpoConsumoSesion("c1", null, emptyList())
+        assertEquals("true", vacio["conciliar"].toString())
+        assertTrue((vacio["consumos"] as JsonArray).isEmpty())
+    }
+
+    @Test
+    fun vaciarLaRecetaSeMandaPeroNoTocarElBloqueNo() {
+        // Caso real 15/12: la receta vino puesta y la borraron → «no se usó nada», se devuelve.
+        assertTrue(debeEnviarConsumo(emptyList(), recetaPropuesta = true))
+        // Nunca se propuso receta (sin red / sin receta) y no anotaron nada → la base conserva su descuento.
+        assertFalse(debeEnviarConsumo(emptyList(), recetaPropuesta = false))
+        assertTrue(debeEnviarConsumo(listOf("p1" to 1.0), recetaPropuesta = false))
     }
 }
