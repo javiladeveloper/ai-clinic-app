@@ -43,6 +43,17 @@ data class FlujoClinica(
     }
 
     /**
+     * El rótulo del chip de la cita en la agenda. La sesión de un plan dice que es
+     * de un TRATAMIENTO: «Tratamiento · Procedimiento #1». Clínica García
+     * (16/12/2026): con solo «Procedimiento #1» la doctora no distinguía una
+     * consulta de una sesión del tratamiento. Gemelo de `etiquetaChipTipoCita` (web).
+     */
+    fun etiquetaChipTipo(tipo: String?, numeroSesion: Int?, conTratamiento: Boolean): String {
+        val base = nombreTipo(tipo) + if (tipo == "Sesión" && numeroSesion != null) " #$numeroSesion" else ""
+        return if (tipo == "Sesión" && conTratamiento) "Tratamiento · $base" else base
+    }
+
+    /**
      * ¿Esta cita EVALÚA (pide diagnóstico al completarla)? La Evaluación siempre;
      * la Consulta cuando es la única cita de entrada (medicina general, estética).
      * Gemelo de `esCitaQueEvalua()` en la web (lib/flujo.ts).

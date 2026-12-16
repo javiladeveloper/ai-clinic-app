@@ -284,7 +284,7 @@ internal fun SeccionModulos(d: JsonObject, onVolver: () -> Unit, onCambio: () ->
         }
         Tarjeta {
             FilaInterruptor("Tomar signos vitales antes de la atención (triaje)",
-                "En la agenda de hoy: 🔔 Llegó → 🩺 Triaje → atención, con un filtro «En sala de espera». Los valores quedan ligados a la cita y al historial del paciente. Aplica a todas las citas de la clínica, de cualquier especialidad.",
+                "En la agenda de hoy: 🔔 Marcar llegada → 🩺 Triaje → atención, con un filtro «En sala de espera». Los valores quedan ligados a la cita y al historial del paciente. Aplica a todas las citas de la clínica, de cualquier especialidad.",
                 triaje, habilitado = esAdmin && ocupado == null) { modulo("triaje", it) { v -> triaje = v } }
             Ayuda(nota("triaje", triaje))
             if (triaje) {
@@ -307,7 +307,7 @@ internal fun SeccionModulos(d: JsonObject, onVolver: () -> Unit, onCambio: () ->
         }
         Tarjeta {
             // Con el triaje encendido es su primer paso: siempre está (como la web).
-            FilaInterruptor("Campanita «🔔 Llegó» en la agenda",
+            FilaInterruptor("Botón «🔔 Marcar llegada» en la agenda",
                 if (triaje) "Marca que el paciente llegó y lo pasa a la sala de espera (y avisa a su profesional). Con el triaje encendido siempre está: es su primer paso."
                 else "Marca que el paciente llegó y lo pasa a la sala de espera (y avisa a su profesional). Apágala si en tu clínica no la usan: la acción sigue en el menú «⋯» de la cita.",
                 triaje || campanita, habilitado = esAdmin && ocupado == null && !triaje) { modulo("campanitaLlego", it) { v -> campanita = v } }

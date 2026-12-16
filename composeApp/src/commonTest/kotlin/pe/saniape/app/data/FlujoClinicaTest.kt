@@ -133,4 +133,16 @@ class FlujoPorEspecialidadTest {
         )
         assertEquals(listOf("Diagnóstico", "Citas de tratamiento"), visibles(dental))
     }
+
+    // Clínica García 16/12: «Procedimiento #1» solo no decía que era del tratamiento.
+    @Test
+    fun elChipDiceSiEsDelTratamiento() {
+        val estetica = FlujoClinica(usaEvaluacion = false, labelSesiones = "Procedimiento")
+        assertEquals("Tratamiento · Procedimiento #1", estetica.etiquetaChipTipo("Sesión", 1, conTratamiento = true))
+        assertEquals("Consulta", estetica.etiquetaChipTipo("Consulta", null, conTratamiento = false))
+        // Una cita de consulta ligada a un plan sigue siendo consulta.
+        assertEquals("Consulta", estetica.etiquetaChipTipo("Consulta", null, conTratamiento = true))
+        assertEquals("Tratamiento · Sesión #3", FlujoClinica().etiquetaChipTipo("Sesión", 3, conTratamiento = true))
+        assertEquals("Sesión", FlujoClinica().etiquetaChipTipo("Sesión", null, conTratamiento = false))
+    }
 }

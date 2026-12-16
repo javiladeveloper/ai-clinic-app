@@ -74,7 +74,7 @@ class AccionesCitaTest {
             sala = SalaAcciones(EtapaLlegada.POR_LLEGAR, triajeOn = true, medica = true, clinicaConTriaje = true),
         ))
         assertEquals(AccionTarjeta.Llego, p.primaria?.accion)
-        assertEquals("🔔 Llegó", p.primaria?.texto)
+        assertEquals(TEXTO_MARCAR_LLEGADA, p.primaria?.texto)
         // El médico atiende aunque recepción no marque la llegada.
         assertEquals(AccionTarjeta.Atender, p.secundaria?.accion)
         assertEquals(listOf(AccionTarjeta.Triaje), p.menuDe(GrupoAccion.ATENCION))
@@ -405,7 +405,7 @@ class AccionesCitaTest {
         val p = planAccionesCita(EntradaAccionesCita(estado = "Confirmada", tipo = "Sesión", llegoSimple = true))
         assertEquals(AccionTarjeta.Completar, p.primaria?.accion)
         assertEquals(listOf(AccionTarjeta.Llego), p.menuDe(GrupoAccion.ATENCION))
-        assertEquals("🔔 Llegó", p.enMenu.first { it.accion == AccionTarjeta.Llego }.texto)
+        assertEquals(TEXTO_MARCAR_LLEGADA, p.enMenu.first { it.accion == AccionTarjeta.Llego }.texto)
         // Sin la bandera (DALU, otro día, ya llegó): la tarjeta de siempre.
         val siempre = planAccionesCita(EntradaAccionesCita(estado = "Confirmada", tipo = "Sesión"))
         assertTrue(siempre.enMenu.none { it.accion == AccionTarjeta.Llego })

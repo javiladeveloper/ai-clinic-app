@@ -1201,8 +1201,8 @@ fun PantallaAgenda(
                                 vm.mirandoHoy && vm.soloEspera -> pe.saniape.app.ui.clinica.EstadoVacio(
                                     emoji = "🪑", titulo = "Nadie en sala de espera ahora",
                                     // Con triaje, «🔔 Llegó» es el botón principal de la cita; sin él, va en ⋯ Más.
-                                    subtitulo = if (vm.triajeOn) "Marca \"🔔 Llegó\" en la cita cuando el ${LocalTerminologiaPaciente.current.paciente} llegue."
-                                    else "Marca \"🔔 Llegó\" (en ⋯ Más de la cita) cuando el ${LocalTerminologiaPaciente.current.paciente} llegue.",
+                                    subtitulo = if (vm.triajeOn) "Toca \"🔔 Marcar llegada\" en la cita cuando el ${LocalTerminologiaPaciente.current.paciente} llegue."
+                                    else "Toca \"🔔 Marcar llegada\" (en ⋯ Más de la cita) cuando el ${LocalTerminologiaPaciente.current.paciente} llegue.",
                                 )
                                 vm.citas.isEmpty() && vm.verHistorial -> pe.saniape.app.ui.clinica.EstadoVacio(
                                     emoji = "🗂", titulo = "Historial vacío",

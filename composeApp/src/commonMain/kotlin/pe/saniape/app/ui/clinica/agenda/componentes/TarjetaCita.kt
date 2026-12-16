@@ -246,8 +246,12 @@ fun TarjetaCita(
         Column(Modifier.fillMaxWidth().padding(Sania.dim.tarjeta)) {
             // Línea 1: CHIP de tipo prominente ····· badge de estado
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ChipTipo(cita.tipo, flujo.nombreTipo(cita.tipo), cita.numeroSesion, atenuado = cerrada)
-                Spacer(Modifier.weight(1f))
+                // El chip puede partirse en dos líneas («Tratamiento · Procedimiento #1»)
+                // antes que empujar el estado fuera de la tarjeta.
+                Box(Modifier.weight(1f)) {
+                    ChipTipo(cita.tipo, flujo.etiquetaChipTipo(cita.tipo, cita.numeroSesion, cita.tratamientoId != null), atenuado = cerrada)
+                }
+                Spacer(Modifier.width(8.dp))
                 BadgeEstadoCita(cita.estado, cita.confirmadaPorPaciente)
             }
 
@@ -653,14 +657,11 @@ private fun Chip(texto: String, fg: Color, bg: Color) {
 
 /** Chip prominente del TIPO de cita (icono + nombre en mayúsculas + color global). */
 @Composable
-private fun ChipTipo(tipo: String?, nombre: String, numeroSesion: Int?, atenuado: Boolean) {
+private fun ChipTipo(tipo: String?, rotulo: String, atenuado: Boolean) {
     val color = EstadosColor.tipo(tipo)
     val fg = if (atenuado) Sania.colors.textoSuave else color.fg
     val bg = if (atenuado) Sania.colors.chipBg else color.bg
-    val etiqueta = buildString {
-        append(nombre.uppercase())
-        if (tipo == "Sesión" && numeroSesion != null) append(" #$numeroSesion")
-    }
+    val etiqueta = rotulo.uppercase()
     Box(Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp)).background(bg)
         .padding(horizontal = 10.dp, vertical = 5.dp)) {
         Text("${EstadosColor.iconoTipo(tipo)} $etiqueta", color = fg,

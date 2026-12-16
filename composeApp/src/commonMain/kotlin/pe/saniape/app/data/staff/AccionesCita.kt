@@ -75,6 +75,13 @@ fun accionDeDocumento(clave: ClaveDocumentoCita): AccionTarjeta? = when (clave) 
 /** Color de la acción, sin Compose (la tarjeta lo traduce a la paleta). */
 enum class TonoAccion { OK, INFO, NAVY, PEND, ERROR, PURPLE, TEAL, SUAVE }
 
+/**
+ * El botón que avisa que el paciente llegó. Dice lo que HACE, en azul: con «🔔 Llegó» en
+ * verde la doctora de Clínica García leía que el paciente ya había llegado (16/12/2026).
+ * Una vez marcado, la sala muestra «🔔 Llegó · 12 min» (eso sí es estado).
+ */
+const val TEXTO_MARCAR_LLEGADA = "🔔 Marcar llegada"
+
 /** Grupo del menú «⋯ Más», en este orden. */
 enum class GrupoAccion(val titulo: String) {
     ATENCION("Atención"),
@@ -237,7 +244,7 @@ fun accionesCita(e: EntradaAccionesCita): List<AccionCitaItem> {
     }
     val textoTriaje = if (sala?.triajeHecho == true) "🩺 Triaje ✓ (corregir)" else "🩺 Triaje"
     when (principal) {
-        AccionTarjeta.Llego -> add(if (sala?.marcando == true) "…" else "🔔 Llegó", AccionTarjeta.Llego, TonoAccion.OK)
+        AccionTarjeta.Llego -> add(if (sala?.marcando == true) "…" else TEXTO_MARCAR_LLEGADA, AccionTarjeta.Llego, TonoAccion.INFO)
         AccionTarjeta.Triaje -> add("🩺 Triaje", AccionTarjeta.Triaje, TonoAccion.INFO)
         AccionTarjeta.Atender -> add(textoAtender, accionAtender, TonoAccion.NAVY)
         else -> Unit
@@ -248,7 +255,7 @@ fun accionesCita(e: EntradaAccionesCita): List<AccionCitaItem> {
         if (principal != AccionTarjeta.Atender) add(textoAtender, accionAtender, TonoAccion.NAVY)
     } else if (estado == "Pendiente") add("✓ Confirmar", AccionTarjeta.Confirmar, TonoAccion.OK)
     // «🔔 Llegó» de la sala de TODAS las clínicas (sin sala médica): a «⋯ Más» o a la vista.
-    if (e.llegoSimple && activa && sala == null) add("🔔 Llegó", AccionTarjeta.Llego, TonoAccion.OK)
+    if (e.llegoSimple && activa && sala == null) add(TEXTO_MARCAR_LLEGADA, AccionTarjeta.Llego, TonoAccion.INFO)
     // 📢 Llamar al paciente en el televisor de la sala (cita de hoy en curso): a «⋯ Más», como la web.
     if (e.llamarPantalla && activa) add("📢 Llamar en pantalla", AccionTarjeta.LlamarPantalla, TonoAccion.NAVY)
     // Evaluación psicológica: el espacio de trabajo, en cualquier estado (como la web).
