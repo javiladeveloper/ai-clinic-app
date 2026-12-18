@@ -193,6 +193,54 @@ fun embudoDeFilasNuevos(filas: List<FilaPacienteNuevo>): EmbudoNuevos {
     return EmbudoNuevos(filas.size, n(EtapaNuevo.EVALUADO), n(EtapaNuevo.EN_TRATAMIENTO), n(EtapaNuevo.PAGO))
 }
 
+// ── Por día, semana o quincena (CLINICA GARCIA 06/12/2026; en el celular 18/12/2026).
+// Gemelo de nuevosPorTramo / filtrarPorTramo (lib/pacientes-nuevos.ts): semanas de lunes a
+// domingo recortadas al mes; en el mes en curso, hasta hoy. ──
+
+object TramoNuevos { const val DIA = "dia"; const val SEMANA = "semana"; const val QUINCENA = "quincena" }
+
+data class TramoConteo(val desde: String, val hasta: String, val etiqueta: String, val n: Int)
+
+private val DIAS_CORTOS_NUEVOS = listOf("Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb")
+private val MESES_CORTOS_NUEVOS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+/** Tramos del mes [mes] (AAAA-MM; `hasta` inclusive) con cuántos se registraron en cada uno. */
+fun nuevosPorTramo(filas: List<FilaPacienteNuevo>, mes: String, tramo: String, hoy: String): List<TramoConteo> {
+    val anio = mes.take(4).toIntOrNull() ?: return emptyList()
+    val m = mes.drop(5).take(2).toIntOrNull()?.takeIf { it in 1..12 } ?: return emptyList()
+    val total = diasDelMes(anio, m)
+    val ultimo = if (hoy.take(7) == mes) (hoy.drop(8).take(2).toIntOrNull() ?: total).coerceIn(1, total) else total
+    val mc = MESES_CORTOS_NUEVOS[m - 1]
+    fun fecha(d: Int) = "$mes-${d.toString().padStart(2, '0')}"
+    // 0 = domingo … 6 = sábado (como getUTCDay de la web).
+    fun diaSemana(d: Int) = (LocalDate(anio, m, d).dayOfWeek.ordinal + 1) % 7
+    val rangos = mutableListOf<Triple<Int, Int, String>>()
+    when (tramo) {
+        TramoNuevos.DIA -> for (d in 1..ultimo) rangos += Triple(d, d, "${DIAS_CORTOS_NUEVOS[diaSemana(d)]} $d")
+        TramoNuevos.QUINCENA -> {
+            rangos += Triple(1, minOf(15, ultimo), "1–15 $mc")
+            if (ultimo > 15) rangos += Triple(16, ultimo, "16–$total $mc")
+        }
+        else -> {
+            var a = 1
+            while (a <= ultimo) {
+                // El domingo cierra la semana (lunes a domingo).
+                val finSemana = minOf(a + (7 - diaSemana(a)) % 7, total)
+                rangos += Triple(a, minOf(finSemana, ultimo), if (a == finSemana) "$a $mc" else "$a–$finSemana $mc")
+                a = finSemana + 1
+            }
+        }
+    }
+    return rangos.map { (a, z, etiqueta) ->
+        val desde = fecha(a); val hasta = fecha(z)
+        TramoConteo(desde, hasta, etiqueta, filas.count { it.fechaRegistro in desde..hasta })
+    }
+}
+
+/** La lista acotada a un tramo elegido (null = todo el mes). */
+fun filtrarPorTramoNuevos(filas: List<FilaPacienteNuevo>, t: TramoConteo?): List<FilaPacienteNuevo> =
+    if (t == null) filas else filas.filter { it.fechaRegistro in t.desde..t.hasta }
+
 object PacientesNuevosRepo {
 
     private val http = crearHttpClient()

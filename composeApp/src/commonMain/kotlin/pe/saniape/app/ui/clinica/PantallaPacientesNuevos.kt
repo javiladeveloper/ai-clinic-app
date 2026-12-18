@@ -125,6 +125,9 @@ fun PantallaPacientesNuevos(
     var etapa by remember { mutableStateOf<String?>(null) }
     // Por tratamiento (FISIOSALUD 25/11/2026): «qué pacientes nuevos llegaron por qué tratamiento».
     var servicio by remember { mutableStateOf<String?>(null) }
+    // Por día, semana o quincena (CLINICA GARCIA): elegir un tramo acota el embudo y la lista.
+    var tramo by remember { mutableStateOf(pe.saniape.app.data.staff.TramoNuevos.SEMANA) }
+    var tramoSel by remember { mutableStateOf<pe.saniape.app.data.staff.TramoConteo?>(null) }
     var resultado by remember { mutableStateOf<ResultadoPacientesNuevos?>(null) }
     var cargando by remember { mutableStateOf(true) }
     var refrescando by remember { mutableStateOf(false) }
@@ -200,7 +203,7 @@ fun PantallaPacientesNuevos(
                             ) {
                                 meses.forEach { m ->
                                     ChipFiltro(m.etiqueta, activo = m.id == mes) {
-                                        if (m.id != mes) { mes = m.id; etapa = null; servicio = null }
+                                        if (m.id != mes) { mes = m.id; etapa = null; servicio = null; tramoSel = null }
                                     }
                                 }
                             }
@@ -211,11 +214,11 @@ fun PantallaPacientesNuevos(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 ChipFiltro("Todos los profesionales", activo = terapeuta == null) {
-                                    terapeuta = null; etapa = null; servicio = null
+                                    terapeuta = null; etapa = null; servicio = null; tramoSel = null
                                 }
                                 terapeutas.forEach { t ->
                                     ChipFiltro(t.nombre, activo = t.id == terapeuta) {
-                                        terapeuta = t.id; etapa = null; servicio = null
+                                        terapeuta = t.id; etapa = null; servicio = null; tramoSel = null
                                     }
                                 }
                             }
@@ -256,24 +259,33 @@ fun PantallaPacientesNuevos(
                                 } else {
                                     // Con un tratamiento elegido, la lista Y el embudo son solo de esos pacientes.
                                     val servicios = pe.saniape.app.data.staff.serviciosDeFilasNuevos(rep.filas)
-                                    val filasServicio = pe.saniape.app.data.staff.filtrarPorServicioNuevos(rep.filas, servicio)
+                                    val delServicio = pe.saniape.app.data.staff.filtrarPorServicioNuevos(rep.filas, servicio)
+                                    val tramos = pe.saniape.app.data.staff.nuevosPorTramo(delServicio, rep.periodo.mes, tramo, hoyClinicaIso())
+                                    val filasServicio = pe.saniape.app.data.staff.filtrarPorTramoNuevos(delServicio, tramoSel)
                                     if (servicios.size > 1 || servicio != null) item(key = "servicios") {
                                         Row(
                                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            ChipFiltro("Todos los tratamientos", activo = servicio == null) { servicio = null; etapa = null }
+                                            ChipFiltro("Todos los tratamientos", activo = servicio == null) { servicio = null; etapa = null; tramoSel = null }
                                             servicios.forEach { o ->
                                                 ChipFiltro("${o.etiqueta} (${o.n})", activo = o.valor == servicio) {
-                                                    servicio = if (servicio == o.valor) null else o.valor; etapa = null
+                                                    servicio = if (servicio == o.valor) null else o.valor; etapa = null; tramoSel = null
                                                 }
                                             }
                                         }
                                     }
+                                    if (tramos.isNotEmpty()) item(key = "tramos") {
+                                        TarjetaIngresosPorTramo(
+                                            tramos = tramos, tramo = tramo, elegido = tramoSel,
+                                            onTramo = { tramo = it; tramoSel = null; etapa = null },
+                                            onElegir = { t -> tramoSel = if (tramoSel == t) null else t; etapa = null },
+                                        )
+                                    }
                                     item(key = "embudo") {
                                         TarjetaEmbudoNuevos(
-                                            embudo = if (servicio == null) rep.embudo else pe.saniape.app.data.staff.embudoDeFilasNuevos(filasServicio),
-                                            etiqueta = rep.periodo.etiqueta,
+                                            embudo = if (servicio == null && tramoSel == null) rep.embudo else pe.saniape.app.data.staff.embudoDeFilasNuevos(filasServicio),
+                                            etiqueta = tramoSel?.etiqueta ?: rep.periodo.etiqueta,
                                             filas = filasServicio,
                                             etapa = etapa,
                                             onEtapa = { etapa = if (etapa == it) null else it },
@@ -337,6 +349,72 @@ fun PantallaPacientesNuevos(
                     ) }
                 }
             }
+        }
+    }
+}
+
+/** Gemelo de IngresosPorTramo (web): cuántos se registraron por día, semana o quincena; tocar uno acota todo. */
+@Composable
+private fun TarjetaIngresosPorTramo(
+    tramos: List<pe.saniape.app.data.staff.TramoConteo>,
+    tramo: String,
+    elegido: pe.saniape.app.data.staff.TramoConteo?,
+    onTramo: (String) -> Unit,
+    onElegir: (pe.saniape.app.data.staff.TramoConteo) -> Unit,
+) {
+    val c = Sania.colors
+    val max = (tramos.maxOfOrNull { it.n } ?: 0).coerceAtLeast(1)
+    val opciones = listOf(
+        pe.saniape.app.data.staff.TramoNuevos.DIA to "Día",
+        pe.saniape.app.data.staff.TramoNuevos.SEMANA to "Semana",
+        pe.saniape.app.data.staff.TramoNuevos.QUINCENA to "Quincena",
+    )
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.md.dp))
+            .background(c.superficie).border(1.dp, c.borde, RoundedCornerShape(Sania.shape.md.dp))
+            .padding(Sania.dim.lg),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("INGRESARON POR", color = c.textoSuave, fontSize = Sania.txt.mini,
+                fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            opciones.forEach { (valor, etiqueta) -> ChipFiltro(etiqueta, activo = tramo == valor) { onTramo(valor) } }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            tramos.forEach { t ->
+                val activo = elegido == t
+                Column(
+                    Modifier.width(if (tramo == pe.saniape.app.data.staff.TramoNuevos.DIA) 46.dp else 78.dp)
+                        .clip(RoundedCornerShape(Sania.shape.sm.dp))
+                        .background(if (activo) c.chipBg else Color.Transparent)
+                        .border(1.dp, if (activo) c.navy else Color.Transparent, RoundedCornerShape(Sania.shape.sm.dp))
+                        .clickable { onElegir(t) }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("${t.n}", color = c.texto, fontSize = Sania.txt.pequeno, fontWeight = FontWeight.Bold)
+                    Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.BottomCenter) {
+                        val fraccion = if (t.n > 0) maxOf(0.08f, t.n.toFloat() / max) else 0.04f
+                        Box(
+                            Modifier.width(26.dp).fillMaxHeight(fraccion)
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(if (t.n > 0) c.navy else c.borde),
+                        )
+                    }
+                    Text(t.etiqueta, color = c.textoSuave, fontSize = Sania.txt.mini, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        if (elegido != null) {
+            Spacer(Modifier.height(4.dp))
+            Text("Viendo ${elegido.etiqueta} · toca de nuevo para ver todo el mes", color = c.textoSuave, fontSize = Sania.txt.mini)
         }
     }
 }
