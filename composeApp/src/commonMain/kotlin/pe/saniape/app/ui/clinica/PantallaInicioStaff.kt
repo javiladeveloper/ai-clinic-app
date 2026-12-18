@@ -639,7 +639,12 @@ fun PantallaInicioStaff(
                     // ── Hoy en caja: cobrado / por cobrar / deben ──
                     if (verCaja) item { HoyEnCajaResumen(dineroHoy?.resumen, dineroTxt, onAbrirCaja) }
                     // ── Cómo va el día: atendidos, por atender, no vinieron, reprogramaron, cancelaron ──
-                    item { ComoVaElDia(pe.saniape.app.data.staff.resumenDelDia(s.agendaHoy, s.reprogramadasHoy)) }
+                    item {
+                        ComoVaElDia(
+                            pe.saniape.app.data.staff.resumenDelDia(s.agendaHoy, s.reprogramadasHoy),
+                            onReporte = onAbrirReporte?.let { ir -> { nuevos -> ir(if (nuevos) pe.saniape.app.ui.clinica.reportes.VistaReportes.Nuevos else pe.saniape.app.ui.clinica.reportes.VistaReportes.MesAMes) } },
+                        )
+                    }
                     // ── Agenda de hoy ──
                     item {
                         Row(
@@ -860,27 +865,55 @@ private fun StatCard(
 
 /**
  * 📋 Cómo va el día (12/12/2026, gemelo de components/dashboard/ComoVaElDia.tsx).
- * Cinco contadores en dos filas; tocar uno abre la lista con los nombres.
+ * Cinco contadores; tocar uno abre la lista con los nombres. Debajo, los mismos solo de
+ * 🌱 clientes nuevos (primera visita — CLINICA GARCIA 18/12/2026: «para ver si mi marketing
+ * da resultados»). La flechita cambia Hoy → Esta semana → Este mes, y cada bloque lleva a su
+ * reporte (regla: en el Inicio todo lleva a algo).
  */
 @Composable
 internal fun ComoVaElDia(
-    r: pe.saniape.app.data.staff.ResumenDelDia,
-    /** Inicio «Negocio»: atenciones de S/ 0 (controles), fuera de «Atendidos». */
+    rHoy: pe.saniape.app.data.staff.ResumenDelDia,
+    /** Inicio «Negocio»: atenciones de S/ 0 (controles), fuera de «Atendidos». Solo hoy. */
     controles: List<pe.saniape.app.data.staff.FilaDelDia> = emptyList(),
+    /** «Ver reporte» de cada bloque (true = el de nuevos). null = sin permiso: no se muestra. */
+    onReporte: ((nuevos: Boolean) -> Unit)? = null,
 ) {
-    if (r.total == 0) return
     val c = Sania.colors
-    var abierto by remember { mutableStateOf<pe.saniape.app.data.staff.GrupoDelDia?>(null) }
+    var periodo by remember { mutableStateOf(pe.saniape.app.data.staff.PeriodoComoVa.HOY) }
+    var delPeriodo by remember { mutableStateOf<pe.saniape.app.data.staff.ResumenDelDia?>(null) }
+    var cargando by remember { mutableStateOf(false) }
+    var fallo by remember { mutableStateOf(false) }
+    LaunchedEffect(periodo) {
+        delPeriodo = null; fallo = false
+        val api = periodo.api ?: return@LaunchedEffect
+        cargando = true
+        val r = pe.saniape.app.data.staff.DashboardRepo.comoVaPeriodo(api)
+        cargando = false
+        if (r == null) fallo = true else delPeriodo = r
+    }
+    val r = if (periodo == pe.saniape.app.data.staff.PeriodoComoVa.HOY) rHoy else delPeriodo ?: rHoy
+    if (rHoy.total == 0 && periodo == pe.saniape.app.data.staff.PeriodoComoVa.HOY && controles.isEmpty()) {
+        // Sin citas hoy: igual se puede mirar la semana o el mes.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            BotonPeriodoComoVa(periodo) { periodo = periodo.siguiente() }
+        }
+        return
+    }
+    val nuevos = pe.saniape.app.data.staff.soloNuevos(r)
+    // Abierto = (bloque, grupo): la lista se abre pegada a su fila.
+    var abierto by remember { mutableStateOf<Pair<Boolean, pe.saniape.app.data.staff.GrupoDelDia>?>(null) }
     var verControles by remember { mutableStateOf(false) }
+    val enPeriodo = periodo != pe.saniape.app.data.staff.PeriodoComoVa.HOY
+
     @Composable
-    fun contador(g: pe.saniape.app.data.staff.GrupoDelDia, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
-        val n = r.de(g).size
-        val activo = abierto == g
+    fun contador(res: pe.saniape.app.data.staff.ResumenDelDia, deNuevos: Boolean, g: pe.saniape.app.data.staff.GrupoDelDia, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+        val n = res.de(g).size
+        val activo = abierto == (deNuevos to g)
         Column(
             modifier.clip(RoundedCornerShape(Sania.shape.sm.dp))
                 .background(if (activo) c.chipBg else c.superficie)
                 .border(1.dp, if (activo) c.navy else c.borde, RoundedCornerShape(Sania.shape.sm.dp))
-                .then(if (n > 0) Modifier.tocable { abierto = if (activo) null else g } else Modifier)
+                .then(if (n > 0) Modifier.tocable { abierto = if (activo) null else deNuevos to g } else Modifier)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
             Text(n.toString(), color = if (n == 0) c.textoSuave else color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -888,42 +921,68 @@ internal fun ComoVaElDia(
         }
     }
     @Composable
-    fun lista(g: pe.saniape.app.data.staff.GrupoDelDia) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
-                    .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                r.de(g).forEach { f ->
-                    val detalle = if (g == pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON) {
-                        listOfNotNull(
-                            f.hora?.let { "era a las ${hora12(it)}" },
-                            pe.saniape.app.data.staff.diaCortoDe(f.pasoA)?.let { d -> "pasó al $d" + (f.pasoAHora?.let { h -> ", ${hora12(h)}" } ?: "") },
-                        ).joinToString(" · ")
-                    } else f.hora?.let { hora12(it) }.orEmpty()
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(f.nombre, color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Spacer(Modifier.width(8.dp))
-                        Text(detalle, color = c.textoSuave, fontSize = 12.sp)
-                    }
+    fun lista(res: pe.saniape.app.data.staff.ResumenDelDia, g: pe.saniape.app.data.staff.GrupoDelDia) {
+        val filas = res.de(g)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Sania.shape.sm.dp)).background(c.superficie)
+                .border(1.dp, c.borde, RoundedCornerShape(Sania.shape.sm.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            filas.take(100).forEach { f ->
+                val detalle = if (g == pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON) {
+                    listOfNotNull(
+                        f.hora?.let { "era a las ${hora12(it)}" },
+                        pe.saniape.app.data.staff.diaCortoDe(f.pasoA)?.let { d -> "pasó al $d" + (f.pasoAHora?.let { h -> ", ${hora12(h)}" } ?: "") },
+                    ).joinToString(" · ")
+                } else listOfNotNull(
+                    f.fecha?.takeIf { enPeriodo }?.let { pe.saniape.app.data.staff.diaCortoDe(it) },
+                    f.hora?.let { hora12(it) },
+                ).joinToString(", ")
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(f.nombre, color = c.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Text(detalle, color = c.textoSuave, fontSize = 12.sp)
                 }
             }
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("CÓMO VA EL DÍA", color = c.textoSuave, fontSize = Sania.txt.mini, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            contador(pe.saniape.app.data.staff.GrupoDelDia.ATENDIDOS, c.ok, Modifier.weight(1f))
-            contador(pe.saniape.app.data.staff.GrupoDelDia.POR_ATENDER, c.navy, Modifier.weight(1f))
-            contador(pe.saniape.app.data.staff.GrupoDelDia.NO_VINIERON, c.error, Modifier.weight(1f))
+            if (filas.size > 100) Text("… y ${filas.size - 100} más", color = c.textoSuave, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         }
-        // La lista se abre pegada a su fila, no al final del bloque.
-        abierto?.takeIf { it == pe.saniape.app.data.staff.GrupoDelDia.ATENDIDOS || it == pe.saniape.app.data.staff.GrupoDelDia.POR_ATENDER || it == pe.saniape.app.data.staff.GrupoDelDia.NO_VINIERON }?.let { lista(it) }
+    }
+    @Composable
+    fun bloque(res: pe.saniape.app.data.staff.ResumenDelDia, deNuevos: Boolean, titulo: String, detalle: String) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(titulo, color = c.textoSuave, fontSize = Sania.txt.mini, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
+            Text(detalle, color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
+            onReporte?.let { ir ->
+                Text("Ver reporte ›", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.tocable { ir(deNuevos) }.padding(vertical = 4.dp, horizontal = 2.dp))
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            contador(pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON, c.pend, Modifier.weight(1f))
-            contador(pe.saniape.app.data.staff.GrupoDelDia.CANCELARON, c.textoSuave, Modifier.weight(1f))
+            contador(res, deNuevos, pe.saniape.app.data.staff.GrupoDelDia.ATENDIDOS, c.ok, Modifier.weight(1f))
+            contador(res, deNuevos, pe.saniape.app.data.staff.GrupoDelDia.POR_ATENDER, c.navy, Modifier.weight(1f))
+            contador(res, deNuevos, pe.saniape.app.data.staff.GrupoDelDia.NO_VINIERON, c.error, Modifier.weight(1f))
+        }
+        abierto?.takeIf { it.first == deNuevos && it.second in listOf(pe.saniape.app.data.staff.GrupoDelDia.ATENDIDOS, pe.saniape.app.data.staff.GrupoDelDia.POR_ATENDER, pe.saniape.app.data.staff.GrupoDelDia.NO_VINIERON) }?.let { lista(res, it.second) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            contador(res, deNuevos, pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON, c.pend, Modifier.weight(1f))
+            contador(res, deNuevos, pe.saniape.app.data.staff.GrupoDelDia.CANCELARON, c.textoSuave, Modifier.weight(1f))
             Spacer(Modifier.weight(1f))
         }
-        abierto?.takeIf { it == pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON || it == pe.saniape.app.data.staff.GrupoDelDia.CANCELARON }?.let { lista(it) }
-        if (controles.isNotEmpty()) {
+        abierto?.takeIf { it.first == deNuevos && it.second in listOf(pe.saniape.app.data.staff.GrupoDelDia.REPROGRAMARON, pe.saniape.app.data.staff.GrupoDelDia.CANCELARON) }?.let { lista(res, it.second) }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("CÓMO VA EL DÍA", color = c.textoSuave, fontSize = Sania.txt.mini, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                when { cargando -> "Cargando…"; fallo -> "No se pudo cargar; se muestra hoy."; else -> "" },
+                color = c.textoSuave, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1,
+            )
+            BotonPeriodoComoVa(periodo) { periodo = periodo.siguiente(); abierto = null }
+        }
+        bloque(r, false, "TODOS", "${r.total} ${if (r.total == 1) "paciente" else "pacientes"}")
+        if (!enPeriodo && controles.isNotEmpty()) {
             Text(
                 "+${controles.size} control${if (controles.size == 1) "" else "es"} sin costo ${if (verControles) "▴" else "▾"}",
                 color = c.textoSuave, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -944,7 +1003,23 @@ internal fun ComoVaElDia(
                 }
             }
         }
+        Spacer(Modifier.height(4.dp))
+        bloque(
+            nuevos, true, "🌱 NUEVOS",
+            if (nuevos.total == 0) "ninguno ${periodo.titulo.lowercase()}" else "${nuevos.total} de ${r.total} · primera visita",
+        )
     }
+}
+
+/** «Hoy ›»: cada toque pasa a la semana, al mes y vuelve a hoy. */
+@Composable
+private fun BotonPeriodoComoVa(periodo: pe.saniape.app.data.staff.PeriodoComoVa, onClick: () -> Unit) {
+    val c = Sania.colors
+    Text(
+        "${periodo.titulo} ›", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp)).border(1.dp, c.borde, RoundedCornerShape(Sania.shape.pill.dp))
+            .tocable { onClick() }.padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }
 
 /** 👥 Un paciente con varias atenciones hoy: nombre, cuántas y en qué van; se abre con un toque. */

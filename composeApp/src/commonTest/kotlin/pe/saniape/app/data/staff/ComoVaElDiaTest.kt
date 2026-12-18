@@ -41,6 +41,37 @@ class ComoVaElDiaTest {
         assertEquals(2, r.total)
     }
 
+    @Test fun soloNuevosDejaLasPrimerasVisitasEnSuMismoGrupo() {
+        val r = resumenDelDia(
+            listOf(
+                cita("a", "Completada").copy(nuevo = true), cita("b", "Completada"),
+                cita("c", "Confirmada").copy(nuevo = true), cita("d", "Cancelada"),
+            ),
+            listOf(CitaReprogramada("z", "Ana", "09:00", "2026-12-20", "16:00", nuevo = true)),
+        )
+        val n = soloNuevos(r)
+        assertEquals(listOf("a"), n.de(GrupoDelDia.ATENDIDOS).map { it.id })
+        assertEquals(listOf("c"), n.de(GrupoDelDia.POR_ATENDER).map { it.id })
+        assertEquals(0, n.de(GrupoDelDia.CANCELARON).size)
+        assertEquals(listOf("z"), n.de(GrupoDelDia.REPROGRAMARON).map { it.id })
+        assertEquals(3, n.total)
+        assertEquals(5, r.total)
+    }
+
+    @Test fun laFlechitaDaLaVueltaHoySemanaMes() {
+        assertEquals(PeriodoComoVa.SEMANA, PeriodoComoVa.HOY.siguiente())
+        assertEquals(PeriodoComoVa.MES, PeriodoComoVa.SEMANA.siguiente())
+        assertEquals(PeriodoComoVa.HOY, PeriodoComoVa.MES.siguiente())
+        assertNull(PeriodoComoVa.HOY.api)
+        assertEquals("semana", PeriodoComoVa.SEMANA.api)
+        assertEquals("mes", PeriodoComoVa.MES.api)
+    }
+
+    @Test fun porSemanaLaFilaGuardaElDia() {
+        val r = resumenDelDia(listOf(cita("a", "Completada").copy(fecha = "2026-12-16")))
+        assertEquals("2026-12-16", r.de(GrupoDelDia.ATENDIDOS).single().fecha)
+    }
+
     @Test fun elDiaCortoNoCorreLaFecha() {
         assertEquals("15/12", diaCortoDe("2026-12-15"))
         assertNull(diaCortoDe(""))

@@ -108,7 +108,7 @@ internal fun VistaNegocio(
         metaMes?.takeIf { it.visible() }?.let { m -> TarjetaMetaMes(m, dinero, onCaja) }
 
         // ── Cómo va el día (los mismos contadores de siempre; «Atendidos» sin controles) ──
-        ComoVaElDia(dia, controles)
+        ComoVaElDia(dia, controles, onReporte?.let { ir -> { nuevos -> ir(if (nuevos) VistaReportes.Nuevos else VistaReportes.MesAMes) } })
 
         // ── Accesos con número ──
         Text("REPORTES", color = c.textoSuave, fontSize = Sania.txt.mini, fontWeight = FontWeight.Bold)

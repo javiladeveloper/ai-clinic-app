@@ -38,6 +38,10 @@ data class CitaAgenda(
     val consultaAt: String? = null,
     /** Para agrupar las varias citas del mismo paciente en el día (15/12/2026). Ausente = null. */
     val pacienteId: String? = null,
+    /** 🌱 Primera visita (CLINICA GARCIA 18/12/2026): «Cómo va el día» la cuenta aparte. Ausente = false. */
+    val nuevo: Boolean = false,
+    /** Solo en el resumen por semana o mes (?periodo=): el día de la cita. */
+    val fecha: String? = null,
 )
 
 /** Stats del dashboard (server-side, ya filtrados por miTerapeutaId si aplica). */
@@ -77,6 +81,8 @@ fun citaAgendaDeJson(a: JsonObject): CitaAgenda? {
         llegadaAt = s("llegadaAt")?.takeIf { it.isNotBlank() },
         consultaAt = s("consultaAt")?.takeIf { it.isNotBlank() },
         pacienteId = s("pacienteId")?.takeIf { it.isNotBlank() },
+        nuevo = s("nuevo") == "true",
+        fecha = s("fecha")?.takeIf { it.isNotBlank() },
     )
 }
 
@@ -183,6 +189,24 @@ object DashboardRepo {
                 filter { eq("sede_id", sedeId) }
             }
             .countOrNull()?.toInt()
+    }.getOrNull()
+
+    /**
+     * «Cómo va el día» por SEMANA o MES (la flechita Hoy → Semana → Mes, gemela de la web):
+     * GET /api/dashboard/stats?periodo=semana|mes. null si falla (se queda en hoy).
+     */
+    suspend fun comoVaPeriodo(periodo: String): ResumenDelDia? = runCatching {
+        val tk = token() ?: return null
+        val params = listOfNotNull("periodo=$periodo", sedeActual().takeIf { it.isNotEmpty() }?.let { "sede=$it" })
+        val resp = http.get("${Supabase.SITE_URL}/api/dashboard/stats?" + params.joinToString("&")) {
+            header("Authorization", "Bearer $tk")
+        }
+        if (resp.status != HttpStatusCode.OK) return null
+        val o = json.parseToJsonElement(resp.bodyAsText()).jsonObject
+        resumenDelDia(
+            (o["agenda"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull { (it as? JsonObject)?.let(::citaAgendaDeJson) },
+            (o["reprogramadas"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull { (it as? JsonObject)?.let(::citaReprogramadaDeJson) },
+        )
     }.getOrNull()
 
     private fun parsear(o: JsonObject): StatsDashboard {
