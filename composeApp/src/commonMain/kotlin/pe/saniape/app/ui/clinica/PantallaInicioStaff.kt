@@ -169,7 +169,7 @@ fun PantallaInicioStaff(
         // si ya hay stats visibles, el spinner no aparece (cargando ya es false).
         try { DashboardRepo.stats(conCola)?.let { stats = it } } catch (_: Exception) {}
         cargando = false
-        notifs = runCatching { pe.saniape.app.data.staff.NotificacionesRepo.listar() }.getOrDefault(emptyList())
+        notifs = runCatching { pe.saniape.app.data.staff.NotificacionesRepo.listar(ctx.puede("pagos")) }.getOrDefault(emptyList())
         metas = pe.saniape.app.data.staff.MetasRepo.mias()
     }
 
@@ -354,6 +354,14 @@ fun PantallaInicioStaff(
         val ids = stats?.agendaHoy?.map { it.id }.orEmpty()
         pe.saniape.app.data.staff.DineroDelDiaRepo.cargar(ids, sedeFiltro.ifBlank { null })?.let { dineroHoy = it }
     }
+    // 💸 Prometieron pagar (García 18/12/2026; gemelo de CobrosComprometidos.tsx):
+    // quien cobra (admin o recepción), no el profesional. No es por sede.
+    val verCobros = ctx.puede("pagos") && stats?.esProfesional == false
+    var cobros by remember { mutableStateOf<pe.saniape.app.data.staff.CobrosComprometidos?>(null) }
+    LaunchedEffect(verCobros, pe.saniape.app.ui.Reanudacion.contador) {
+        if (!verCobros) { cobros = null; return@LaunchedEffect }
+        pe.saniape.app.data.staff.CobrosComprometidosRepo.cargar()?.let { cobros = it }
+    }
     val monedaCaja = ctx.monedaDeSede(sedeFiltro.ifBlank { null })
     val dineroTxt: (Double) -> String = { pe.saniape.app.data.staff.formatearDinero(it, monedaCaja) }
 
@@ -399,7 +407,7 @@ fun PantallaInicioStaff(
                     refrescando = true
                     scope.launch {
                         runCatching { DashboardRepo.stats(conCola) }.onSuccess { stats = it }
-                        notifs = runCatching { pe.saniape.app.data.staff.NotificacionesRepo.listar() }.getOrDefault(notifs)
+                        notifs = runCatching { pe.saniape.app.data.staff.NotificacionesRepo.listar(ctx.puede("pagos")) }.getOrDefault(notifs)
                         metas = pe.saniape.app.data.staff.MetasRepo.mias()
                         recargaMetaDia++
                         recargaNegocio++
@@ -499,6 +507,9 @@ fun PantallaInicioStaff(
                             onCaja = onAbrirCaja, onReporte = onAbrirReporte, onAgenda = onIrAgenda,
                         )
                     }
+                    cobros?.takeIf { verCobros && !it.vacio }?.let { cc ->
+                        item(key = "cobros-comprometidos") { CobrosComprometidosInicio(cc, dineroTxt) }
+                    }
                     avisosInicio()
                 } else if (s != null) {
                     // ── 🪑 SALA DE ESPERA: quién sigue (con nombre), por profesional ──
@@ -561,6 +572,9 @@ fun PantallaInicioStaff(
                                 }
                             }
                         }
+                    }
+                    cobros?.takeIf { verCobros && !it.vacio }?.let { cc ->
+                        item(key = "cobros-comprometidos") { CobrosComprometidosInicio(cc, dineroTxt) }
                     }
 
                     // ── Stats: profesional (2×2) vs gestor (KPIs) ──

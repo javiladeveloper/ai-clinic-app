@@ -1,0 +1,6 @@
+El Inicio te avisa quién quedó en pagar hoy, y el médico ve primero lo que usa.
+---
+• 💸 En el Inicio, «Prometieron pagar»: quién quedó en pagar hoy una compra a cuenta y quién ya se pasó de la fecha, con 💬 Escribir y el mensaje listo.
+• 🩺 Para el médico, el botón principal de la cita es ▶ Atender o ✓ Completar; «Marcar llegada» y «Confirmar» pasan a ⋯ Más.
+• 🔔 El aviso de cobros es para recepción y el administrador: al médico no le llega.
+---

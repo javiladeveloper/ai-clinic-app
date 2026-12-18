@@ -28,8 +28,14 @@ object NotificacionesRepo {
     private fun JsonObject.str(k: String): String? =
         (this[k] as? JsonPrimitive)?.content?.takeIf { it != "null" }
 
-    /** Últimas 50, más recientes primero. */
-    suspend fun listar(): List<NotificacionClinica> {
+    /**
+     * Últimas 50, más recientes primero. Sin permiso de cobrar (el profesional),
+     * sin el aviso de cobros comprometidos ([notificacionVisible], como la web).
+     */
+    suspend fun listar(puedeCobrar: Boolean = true): List<NotificacionClinica> = listarTodas()
+        .filter { notificacionVisible(it.tipo, puedeCobrar) }
+
+    private suspend fun listarTodas(): List<NotificacionClinica> {
         val filas = Supabase.client.postgrest["notificaciones"]
             .select(Columns.raw("id, tipo, titulo, cuerpo, icono, leida_at, created_at")) {
                 order("created_at", Order.DESCENDING)
