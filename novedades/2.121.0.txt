@@ -1,0 +1,6 @@
+El Inicio te dice cuántos clientes nuevos llegaron hoy, esta semana o este mes.
+---
+• 🌱 En «Cómo va el día», debajo de todos, los mismos números solo de clientes nuevos: así ves si tu publicidad trae gente.
+• Toca «Hoy ›» para ver la semana y otra vez para ver el mes.
+• «Ver reporte ›» te lleva al detalle; en Reportes → Pacientes nuevos ahora ves los ingresos por día, semana o quincena.
+---
