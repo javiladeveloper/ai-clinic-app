@@ -68,7 +68,7 @@ fun ModalEstadoSesion(
     val error = validarCambioEstadoSesion(estado, motivo, if (esReprog) fecha else null, if (esReprog) hora else null)
 
     if (mostrarFecha) DialogoFecha(onElegir = { fecha = it }, onCerrar = { mostrarFecha = false })
-    if (mostrarHora) DialogoHora(hora, onElegir = { hora = it }, onCerrar = { mostrarHora = false })
+    if (mostrarHora) DialogoHora(hora, onElegir = { hora = it }, onCerrar = { mostrarHora = false }, agenda = true, fecha = fecha)
 
     DialogoForm(
         titulo = tituloCambioEstadoSesion(estado),

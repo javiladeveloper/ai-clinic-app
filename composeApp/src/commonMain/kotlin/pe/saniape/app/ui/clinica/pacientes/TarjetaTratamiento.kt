@@ -1810,7 +1810,7 @@ private fun ModalEditarSesion(
     var mostrarHora by remember { mutableStateOf(false) }
 
     if (mostrarFecha) DialogoFecha(onElegir = { fecha = it }, onCerrar = { mostrarFecha = false })
-    if (mostrarHora) DialogoHora(hora.ifBlank { "09:00" }, onElegir = { hora = it }, onCerrar = { mostrarHora = false })
+    if (mostrarHora) DialogoHora(hora.ifBlank { "09:00" }, onElegir = { hora = it }, onCerrar = { mostrarHora = false }, agenda = true, fecha = fecha)
 
     DialogoForm(
         titulo = "✏ Editar sesión #${ses.numero}",
@@ -1886,7 +1886,7 @@ private fun ModalCorregirSesion(
     LaunchedEffect(Unit) { terapeutas = runCatching { PacientesRepo.terapeutasActivos() }.getOrDefault(emptyList()) }
 
     if (mostrarFecha) DialogoFecha(onElegir = { fecha = it }, onCerrar = { mostrarFecha = false })
-    if (mostrarHora) DialogoHora(hora.ifBlank { "09:00" }, onElegir = { hora = it }, onCerrar = { mostrarHora = false })
+    if (mostrarHora) DialogoHora(hora.ifBlank { "09:00" }, onElegir = { hora = it }, onCerrar = { mostrarHora = false }, agenda = true, fecha = fecha)
 
     DialogoForm(
         titulo = "✏ Corregir sesión #${ses.numero}",

@@ -3225,25 +3225,7 @@ private fun ModalCrearSesion(
             dismissButton = { androidx.compose.material3.TextButton(onClick = { mostrarFecha = false }) { Text("Cancelar", color = c.textoSuave) } },
         ) { androidx.compose.material3.DatePicker(state = estadoP) }
     }
-    if (mostrarHora) {
-        val partes = hora.split(":")
-        val estadoP = androidx.compose.material3.rememberTimePickerState(
-            initialHour = partes.getOrNull(0)?.toIntOrNull() ?: 9,
-            initialMinute = partes.getOrNull(1)?.toIntOrNull() ?: 0,
-            is24Hour = pe.saniape.app.data.FormatoHora.es24,
-        )
-        androidx.compose.material3.DatePickerDialog(
-            onDismissRequest = { mostrarHora = false },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    hora = "${estadoP.hour.toString().padStart(2, '0')}:${estadoP.minute.toString().padStart(2, '0')}"
-                    tocado = true
-                    mostrarHora = false
-                }) { Text("Aceptar", color = c.navy) }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { mostrarHora = false }) { Text("Cancelar", color = c.textoSuave) } },
-        ) { Box(Modifier.fillMaxWidth().padding(Sania.dim.lg), Alignment.Center) { androidx.compose.material3.TimePicker(state = estadoP) } }
-    }
+    if (mostrarHora) pe.saniape.app.ui.DialogoHoraAtencion(hora, fecha, onElegir = { hora = it; tocado = true }, onCerrar = { mostrarHora = false })
 
     DialogoForm(
         // Sin "#N": el número lo asigna el servidor por ORDEN CRONOLÓGICO al guardar
@@ -3430,23 +3412,7 @@ private fun ModalEditarCitaHito(
             dismissButton = { androidx.compose.material3.TextButton(onClick = { mostrarFecha = false }) { Text("Cancelar", color = c.textoSuave) } },
         ) { androidx.compose.material3.DatePicker(state = estadoP) }
     }
-    if (mostrarHora) {
-        val partes = hora.split(":")
-        val estadoP = androidx.compose.material3.rememberTimePickerState(
-            initialHour = partes.getOrNull(0)?.toIntOrNull() ?: 9,
-            initialMinute = partes.getOrNull(1)?.toIntOrNull() ?: 0, is24Hour = pe.saniape.app.data.FormatoHora.es24,
-        )
-        androidx.compose.material3.DatePickerDialog(
-            onDismissRequest = { mostrarHora = false },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    hora = "${estadoP.hour.toString().padStart(2, '0')}:${estadoP.minute.toString().padStart(2, '0')}"
-                    mostrarHora = false
-                }) { Text("Aceptar", color = c.navy) }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { mostrarHora = false }) { Text("Cancelar", color = c.textoSuave) } },
-        ) { Box(Modifier.fillMaxWidth().padding(Sania.dim.lg), Alignment.Center) { androidx.compose.material3.TimePicker(state = estadoP) } }
-    }
+    if (mostrarHora) pe.saniape.app.ui.DialogoHoraAtencion(hora, fecha, onElegir = { hora = it }, onCerrar = { mostrarHora = false })
 
     DialogoForm(
         titulo = "Editar ${cita.tipo.lowercase()}",
@@ -4580,25 +4546,7 @@ internal fun ModalPlanEntero(
             dismissButton = { androidx.compose.material3.TextButton(onClick = { mostrarFecha = false }) { Text("Cancelar", color = c.textoSuave) } },
         ) { androidx.compose.material3.DatePicker(state = estadoP) }
     }
-    if (mostrarHora) {
-        val partes = hora.split(":")
-        val estadoP = androidx.compose.material3.rememberTimePickerState(
-            initialHour = partes.getOrNull(0)?.toIntOrNull() ?: 9,
-            initialMinute = partes.getOrNull(1)?.toIntOrNull() ?: 0,
-            is24Hour = pe.saniape.app.data.FormatoHora.es24,
-        )
-        androidx.compose.material3.DatePickerDialog(
-            onDismissRequest = { mostrarHora = false },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    hora = "${estadoP.hour.toString().padStart(2, '0')}:${estadoP.minute.toString().padStart(2, '0')}"
-                    filas = null
-                    mostrarHora = false
-                }) { Text("Aceptar", color = c.navy) }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { mostrarHora = false }) { Text("Cancelar", color = c.textoSuave) } },
-        ) { Box(Modifier.fillMaxWidth().padding(Sania.dim.lg), Alignment.Center) { androidx.compose.material3.TimePicker(state = estadoP) } }
-    }
+    if (mostrarHora) pe.saniape.app.ui.DialogoHoraAtencion(hora, desde, onElegir = { hora = it; filas = null }, onCerrar = { mostrarHora = false })
 
     // Las fechas se arman SOLAS al cambiar el patrón (2026-10-31, como la web: el
     // botón «Ver fechas» era un paso que nadie entendía). Cambiar el patrón cancela
@@ -4637,25 +4585,11 @@ internal fun ModalPlanEntero(
     editandoHora?.let { idx ->
         val fila = filas?.getOrNull(idx)
         if (fila == null) { editandoHora = null } else {
-            val partes = fila.hora.split(":")
-            val estadoP = androidx.compose.material3.rememberTimePickerState(
-                initialHour = partes.getOrNull(0)?.toIntOrNull() ?: 9,
-                initialMinute = partes.getOrNull(1)?.toIntOrNull() ?: 0,
-                is24Hour = pe.saniape.app.data.FormatoHora.es24,
-            )
-            androidx.compose.material3.DatePickerDialog(
-                onDismissRequest = { editandoHora = null },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        val h = "${estadoP.hour.toString().padStart(2, '0')}:${estadoP.minute.toString().padStart(2, '0')}"
-                        // Los avisos (cupo, otra cita…) eran de la hora anterior: el servidor vuelve a mirar al guardar.
-                        filas = filas?.mapIndexed { j, x -> if (j == idx) x.copy(hora = h, conflictos = emptyList()) else x }
-                        horasCambiadas = horasCambiadas + idx
-                        editandoHora = null
-                    }) { Text("Aceptar", color = c.navy) }
-                },
-                dismissButton = { androidx.compose.material3.TextButton(onClick = { editandoHora = null }) { Text("Cancelar", color = c.textoSuave) } },
-            ) { Box(Modifier.fillMaxWidth().padding(Sania.dim.lg), Alignment.Center) { androidx.compose.material3.TimePicker(state = estadoP) } }
+            pe.saniape.app.ui.DialogoHoraAtencion(fila.hora, fila.fecha, onElegir = { h ->
+                // Los avisos (cupo, otra cita…) eran de la hora anterior: el servidor vuelve a mirar al guardar.
+                filas = filas?.mapIndexed { j, x -> if (j == idx) x.copy(hora = h, conflictos = emptyList()) else x }
+                horasCambiadas = horasCambiadas + idx
+            }, onCerrar = { editandoHora = null })
         }
     }
 

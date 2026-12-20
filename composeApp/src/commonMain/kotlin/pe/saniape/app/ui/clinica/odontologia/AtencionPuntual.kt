@@ -712,6 +712,7 @@ private fun CierrePuntual(
             horaInicial = horas[s.citaId] ?: s.hora ?: "10:00",
             onElegir = { h -> horas[s.citaId] = h.take(5); eligiendoHora = null },
             onCerrar = { eligiendoHora = null },
+            agenda = true, fecha = s.fecha,
         )
     }
     var metodo by rememberMetodoPagoInicial(pacienteId)

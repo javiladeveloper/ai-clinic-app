@@ -656,7 +656,7 @@ fun ModalCrearTratamiento(
         onCerrar = { mostrarFechaInicio = false },
     )
     if (mostrarFechaPrimera) DialogoFecha(onElegir = { fechaPrimera = it; primeraTocada = true }, onCerrar = { mostrarFechaPrimera = false }, inicial = fechaPrimera)
-    if (mostrarHoraPrimera) DialogoHora(horaPrimera, onElegir = { horaPrimera = it; primeraTocada = true }, onCerrar = { mostrarHoraPrimera = false })
+    if (mostrarHoraPrimera) DialogoHora(horaPrimera, onElegir = { horaPrimera = it; primeraTocada = true }, onCerrar = { mostrarHoraPrimera = false }, agenda = true, fecha = fechaPrimera)
     if (mostrarFechaControl) DialogoFecha(onElegir = { proximoControl = it }, onCerrar = { mostrarFechaControl = false }, inicial = proximoControl ?: hoySede())
 
     // 💊 Indicaciones que aprenden: base del rubro del servicio + lo de su especialidad.
@@ -2039,21 +2039,7 @@ fun ModalEditarConsulta(
             dismissButton = { TextButton(onClick = { mostrarFechaCita = false; mostrarProxControl = false }) { Text("Cancelar", color = c.textoSuave) } },
         ) { androidx.compose.material3.DatePicker(state = estadoP) }
     }
-    if (mostrarHoraCita) {
-        val p = hora.split(":")
-        val estadoP = androidx.compose.material3.rememberTimePickerState(
-            initialHour = p.getOrNull(0)?.toIntOrNull() ?: 9, initialMinute = p.getOrNull(1)?.toIntOrNull() ?: 0, is24Hour = pe.saniape.app.data.FormatoHora.es24)
-        androidx.compose.material3.DatePickerDialog(
-            onDismissRequest = { mostrarHoraCita = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    hora = "${estadoP.hour.toString().padStart(2, '0')}:${estadoP.minute.toString().padStart(2, '0')}"
-                    mostrarHoraCita = false
-                }) { Text("Aceptar", color = c.navy) }
-            },
-            dismissButton = { TextButton(onClick = { mostrarHoraCita = false }) { Text("Cancelar", color = c.textoSuave) } },
-        ) { Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { androidx.compose.material3.TimePicker(state = estadoP) } }
-    }
+    if (mostrarHoraCita) pe.saniape.app.ui.DialogoHoraAtencion(hora, fecha, onElegir = { hora = it }, onCerrar = { mostrarHoraCita = false })
 
     fun guardar() {
         // Un solo envío: un doble toque no guarda (ni aprende) dos veces.

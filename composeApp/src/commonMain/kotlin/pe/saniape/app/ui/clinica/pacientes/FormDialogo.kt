@@ -210,7 +210,9 @@ fun DialogoFecha(onElegir: (String) -> Unit, onCerrar: () -> Unit, inicial: Stri
 /** Selector de HORA nativo (12h en pantalla, devuelve "HH:MM" en 24h). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun DialogoHora(horaInicial: String, onElegir: (String) -> Unit, onCerrar: () -> Unit) {
+fun DialogoHora(horaInicial: String, onElegir: (String) -> Unit, onCerrar: () -> Unit, agenda: Boolean = false, fecha: String? = null) {
+    // Para AGENDAR: solo las horas de atención de ese día (19/12/2026, DialogoHoraAtencion).
+    if (agenda) { pe.saniape.app.ui.DialogoHoraAtencion(horaInicial, fecha, onElegir, onCerrar); return }
     val c = Sania.colors
     val partes = horaInicial.split(":")
     val estadoP = androidx.compose.material3.rememberTimePickerState(

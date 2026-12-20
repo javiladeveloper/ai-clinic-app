@@ -724,19 +724,7 @@ fun ModalEditarCita(
             dismissButton = { TextButton(onClick = { mostrarFecha = false }) { Text("Cancelar", color = c.textoSuave) } },
         ) { DatePicker(state = estado) }
     }
-    if (mostrarHora) {
-        val p = hora.split(":")
-        val estado = rememberTimePickerState(p.getOrNull(0)?.toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, pe.saniape.app.data.FormatoHora.es24)
-        DatePickerDialog(
-            onDismissRequest = { mostrarHora = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    hora = "${estado.hour.toString().padStart(2, '0')}:${estado.minute.toString().padStart(2, '0')}"; mostrarHora = false
-                }) { Text("Aceptar", color = c.navy) }
-            },
-            dismissButton = { TextButton(onClick = { mostrarHora = false }) { Text("Cancelar", color = c.textoSuave) } },
-        ) { Box(Modifier.fillMaxWidth().padding(Sania.dim.lg), Alignment.Center) { TimePicker(state = estado) } }
-    }
+    if (mostrarHora) pe.saniape.app.ui.DialogoHoraAtencion(hora, fecha, onElegir = { hora = it }, onCerrar = { mostrarHora = false })
 
     AlertDialog(
         onDismissRequest = { if (!guardando) onCancelar() },
@@ -894,15 +882,7 @@ fun ModalPasarEvaluacion(cita: CitaStaff, onCancelar: () -> Unit, onElegir: (fec
             dismissButton = { TextButton(onClick = { mostrarFecha = false }) { Text("Cancelar", color = c.textoSuave) } },
         ) { DatePicker(state = estado) }
     }
-    if (mostrarHora) {
-        val p = hora.split(":")
-        val estado = rememberTimePickerState(p.getOrNull(0)?.toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, pe.saniape.app.data.FormatoHora.es24)
-        DatePickerDialog(
-            onDismissRequest = { mostrarHora = false },
-            confirmButton = { TextButton(onClick = { hora = "${estado.hour.toString().padStart(2, '0')}:${estado.minute.toString().padStart(2, '0')}"; mostrarHora = false }) { Text("Aceptar", color = c.navy) } },
-            dismissButton = { TextButton(onClick = { mostrarHora = false }) { Text("Cancelar", color = c.textoSuave) } },
-        ) { Box(Modifier.fillMaxWidth().padding(Sania.dim.lg), Alignment.Center) { TimePicker(state = estado) } }
-    }
+    if (mostrarHora) pe.saniape.app.ui.DialogoHoraAtencion(hora, fecha, onElegir = { hora = it }, onCerrar = { mostrarHora = false })
 
     AlertDialog(
         onDismissRequest = onCancelar,

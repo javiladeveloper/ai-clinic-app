@@ -26,7 +26,7 @@ object StaffContextoRepo {
     /** Último contexto cargado (null si aún no se cargó o no es staff). */
     var actual: ContextoStaff? = null
         // Con el contexto llega el formato de hora de la clínica; al salir vuelve a 12 h.
-        private set(v) { field = v; pe.saniape.app.data.FormatoHora.fijar(v?.formatoHora) }
+        private set(v) { field = v; pe.saniape.app.data.FormatoHora.fijar(v?.formatoHora); pe.saniape.app.data.HorarioAtencion.fijar(v?.horarioAtencion) }
 
     private suspend fun token(): String? = Supabase.client.auth.currentSessionOrNull()?.accessToken
 
@@ -317,6 +317,19 @@ object StaffContextoRepo {
             abonoPaqueteAgenda = o.bool("abonoPaqueteAgenda"),
             // 🕐 Formato de hora (aditivo): sin el campo → 12 h, como siempre.
             formatoHora = pe.saniape.app.data.FormatoHora.leer(o.str("formatoHora")),
+            // 🕐 Horario de atención (aditivo, 19/12/2026): el selector de hora ofrece solo
+            // de apertura a cierre. Sin el campo → vacío y el reloj de siempre.
+            horarioAtencion = ((o["horarioAtencion"] as? kotlinx.serialization.json.JsonArray) ?: emptyList()).mapNotNull {
+                val d = it as? JsonObject ?: return@mapNotNull null
+                pe.saniape.app.data.DiaAtencion(
+                    dia = d.str("dia") ?: return@mapNotNull null,
+                    activo = d.bool("activo"),
+                    apertura = d.str("apertura") ?: "",
+                    cierre = d.str("cierre") ?: "",
+                    pausaInicio = d.str("pausa_inicio"),
+                    pausaFin = d.str("pausa_fin"),
+                )
+            },
         )
     }
 

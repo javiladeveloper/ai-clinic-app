@@ -151,6 +151,7 @@ fun PantallaHorariosDia(
             horaInicial = horaBuscada?.let { pe.saniape.app.data.staff.aHHMM(it) } ?: "17:00",
             onElegir = { hhmm -> val p = hhmm.split(":"); horaBuscada = (p.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.toIntOrNull() ?: 0); eligiendoHora = false },
             onCerrar = { eligiendoHora = false },
+            agenda = true, fecha = fecha,
         )
     }
     if (eligiendoFecha) {

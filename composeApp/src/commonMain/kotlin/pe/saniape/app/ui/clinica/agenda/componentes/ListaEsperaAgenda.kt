@@ -291,6 +291,7 @@ fun DialogoAnotarEspera(
             horaInicial = (if (eligiendo == "desde") desde else hasta) ?: if (eligiendo == "desde") "08:00" else "12:00",
             onElegir = { h -> if (eligiendo == "desde") desde = h else hasta = h },
             onCerrar = { eligiendo = null },
+            agenda = true,
         )
     }
 }

@@ -694,24 +694,7 @@ fun PantallaCrearCita(
             dismissButton = { TextButton(onClick = { mostrarFecha = false }) { Text("Cancelar", color = c.textoSuave) } },
         ) { DatePicker(state = estado) }
     }
-    if (mostrarHora) {
-        val partes = hora.split(":")
-        val estado = rememberTimePickerState(
-            initialHour = partes.getOrNull(0)?.toIntOrNull() ?: 9,
-            initialMinute = partes.getOrNull(1)?.toIntOrNull() ?: 0,
-            is24Hour = pe.saniape.app.data.FormatoHora.es24,   // el formato de la clínica; se guarda igual en 24h
-        )
-        DatePickerDialog(
-            onDismissRequest = { mostrarHora = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    hora = "${estado.hour.toString().padStart(2, '0')}:${estado.minute.toString().padStart(2, '0')}"
-                    mostrarHora = false
-                }) { Text("Aceptar", color = c.navy) }
-            },
-            dismissButton = { TextButton(onClick = { mostrarHora = false }) { Text("Cancelar", color = c.textoSuave) } },
-        ) { Box(Modifier.fillMaxWidth().padding(Sania.dim.lg), Alignment.Center) { TimePicker(state = estado) } }
-    }
+    if (mostrarHora) pe.saniape.app.ui.DialogoHoraAtencion(hora, fecha, onElegir = { hora = it }, onCerrar = { mostrarHora = false })
 
     // "＋ Crear tratamiento": el MISMO form de la ficha, prellenado con lo que ya se
     // eligió en la cita, solo con servicios por sesiones de su especialidad. Sin
@@ -1226,7 +1209,7 @@ fun PantallaCrearCita(
         if (verFecha) pe.saniape.app.ui.clinica.pacientes.DialogoFecha(
             onElegir = { fecha = it }, onCerrar = { verFecha = false }, inicial = fecha,
         )
-        if (verHora) pe.saniape.app.ui.clinica.pacientes.DialogoHora(hora, onElegir = { hora = it }, onCerrar = { verHora = false })
+        if (verHora) pe.saniape.app.ui.clinica.pacientes.DialogoHora(hora, onElegir = { hora = it }, onCerrar = { verHora = false }, agenda = true, fecha = fecha)
         Column(
             Modifier.fillMaxWidth().clip(forma).background(c.chipBg).border(1.5.dp, c.lav, forma).padding(12.dp),
         ) {
