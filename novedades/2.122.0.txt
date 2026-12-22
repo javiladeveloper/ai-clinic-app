@@ -1,0 +1,6 @@
+Caja de cualquier día, agenda en todas tus sedes y horas solo de atención.
+---
+• 💵 En Caja, con ‹ › pasas al día anterior o al siguiente para ver cómo fue. «Volver a hoy» te regresa.
+• 🏥 Si la clínica tiene varias sedes, al agendar eliges en cuál queda la cita, aunque estés trabajando en otra.
+• 🕘 Al elegir la hora de una cita solo salen las horas en que la clínica atiende ese día. Si necesitas otra, toca «Otra hora».
+---
