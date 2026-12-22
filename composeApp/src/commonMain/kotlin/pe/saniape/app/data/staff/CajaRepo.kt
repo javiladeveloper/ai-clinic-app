@@ -51,11 +51,14 @@ object CajaRepo {
         return if (r.ok) null else (r.error ?: "No se pudo registrar. Revisa tu conexión.")
     }
 
-    suspend fun movimientosDeHoy(): List<MovimientoCaja> {
+    suspend fun movimientosDeHoy(): List<MovimientoCaja> = movimientosDelDia(hoyISO())
+
+    /** Los movimientos de un día (AAAA-MM-DD): la caja por día del celular (‹ ›). */
+    suspend fun movimientosDelDia(fecha: String): List<MovimientoCaja> {
         val filas = Supabase.client.postgrest["movimientos"]
             .select(Columns.raw("id, tipo, categoria, descripcion, monto, metodo_pago, comprobante, fecha, created_at, paciente:pacientes(nombre)")) {
                 filter {
-                    eq("fecha", hoyISO())
+                    eq("fecha", fecha)
                     // Multisede: los movimientos de la sede activa (la principal
                     // incluye los sin sede). "Todas las sedes": sin filtro.
                     filtroSede(SedeActiva.filtro)

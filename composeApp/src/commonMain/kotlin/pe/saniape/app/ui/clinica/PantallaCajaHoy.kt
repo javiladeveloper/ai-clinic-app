@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,16 +61,22 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
     val puedePagos = ctx.puede("pagos")
     // 🧮 Cerrar mi caja (T2 2026-10-24): quien cobra cierra el día sin pasar por Finanzas.
     var cerrandoCaja by remember { mutableStateOf(false) }
-    val verCerrar = pe.saniape.app.data.staff.ofreceCerrarMiCaja(puedePagos, ctx.puede("finanzas"), ctx.can("finanzas"))
+    // 📅 Caja por día (22/12/2026): ‹ › para ver cómo va otro día. Nunca al
+    // futuro; con la caja acotada al mes, no antes del 1 (CajaPorDia).
+    val hoy = pe.saniape.app.data.staff.hoyClinicaIso()
+    var dia by remember { mutableStateOf(hoy) }
+    val esHoy = dia == hoy
+    // El cierre es del día de HOY: viendo otro día no se ofrece.
+    val verCerrar = esHoy && pe.saniape.app.data.staff.ofreceCerrarMiCaja(puedePagos, ctx.puede("finanzas"), ctx.can("finanzas"))
 
     suspend fun cargar() {
-        runCatching { CajaRepo.movimientosDeHoy() }
+        runCatching { CajaRepo.movimientosDelDia(dia) }
             .onSuccess { movs = it; fallo = false }
             .onFailure { fallo = true }
     }
-    // Multisede: la caja es de la sede activa; al cambiarla se recarga UNA vez.
+    // Multisede: la caja es de la sede activa; al cambiarla (o el día) se recarga UNA vez.
     val sedeActiva by pe.saniape.app.data.staff.SedeActiva.estado.collectAsState()
-    LaunchedEffect(ctx.clinicaId, sedeActiva.filtro) { movs = null; cargar() }
+    LaunchedEffect(ctx.clinicaId, sedeActiva.filtro, dia) { movs = null; cargar() }
 
     // 🧮 La pestaña de cierre de siempre, solo HOY (al volver, la caja se relee).
     if (cerrandoCaja) {
@@ -85,9 +94,10 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
                 registrando = false
                 scope.launch {
                     val err = CajaRepo.registrarMovimiento(tipo, categoria, descripcion, monto, metodo, comprobante)
-                    if (err == null) pe.saniape.app.ui.Toaster.exito("$tipo de ${simboloMoneda(moneda)} ${formatoCaja(monto)} registrado")
+                    if (err == null) pe.saniape.app.ui.Toaster.exito("$tipo de ${simboloMoneda(moneda)} ${formatoCaja(monto)} registrado hoy")
                     else pe.saniape.app.ui.Toaster.error(err)
-                    cargar()
+                    // Lo registrado entra con la fecha de HOY: se vuelve a hoy para verlo.
+                    if (err == null && dia != hoy) dia = hoy else cargar()
                 }
             },
         )
@@ -101,7 +111,7 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("💰 Caja de hoy", color = c.sobreNavy, fontSize = Sania.txt.subtitulo, fontWeight = FontWeight.Bold)
+                    Text(if (esHoy) "💰 Caja de hoy" else "💰 Caja del día", color = c.sobreNavy, fontSize = Sania.txt.subtitulo, fontWeight = FontWeight.Bold)
                     // Multisede: la caja es POR SEDE (cada local cuenta su cajón).
                     ChipSede(Modifier.padding(top = 2.dp))
                 }
@@ -120,6 +130,30 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
                         .clickable { registrando = true }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) { Text("+ Registrar", color = c.sobreNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            }
+
+            // 📅 ‹ día › — moverse entre días para ver cómo va la caja.
+            val atras = pe.saniape.app.data.staff.CajaPorDia.puedeIrAtras(dia, hoy, ctx.cajaLimitadaAlMes)
+            val adelante = pe.saniape.app.data.staff.CajaPorDia.puedeIrAdelante(dia, hoy)
+            Row(
+                Modifier.fillMaxWidth().background(c.superficie)
+                    .border(1.dp, c.borde)
+                    .padding(horizontal = Sania.dim.sm, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FlechaDia("‹", "Día anterior", atras) {
+                    dia = pe.saniape.app.data.staff.CajaPorDia.anterior(dia, hoy, ctx.cajaLimitadaAlMes)
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(pe.saniape.app.data.staff.CajaPorDia.etiqueta(dia, hoy), color = c.texto,
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    if (!esHoy) Text("Volver a hoy", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(Sania.shape.pill.dp)).clickable { dia = hoy }
+                            .padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+                FlechaDia("›", "Día siguiente", adelante) {
+                    dia = pe.saniape.app.data.staff.CajaPorDia.siguiente(dia, hoy)
+                }
             }
 
             when {
@@ -155,7 +189,7 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
                             }
                         }
                         // 🎯 Meta del día: avance y «Sacar S/ 15 para la cajita» sin ir a Finanzas.
-                        if (metaDelDia.mostrar(enInicio = false)) {
+                        if (esHoy && metaDelDia.mostrar(enInicio = false)) {
                             item {
                                 pe.saniape.app.ui.clinica.finanzas.TarjetaMetaDelDia(metaDelDia, enInicio = false) {
                                     scope.launch { cargar() }
@@ -191,7 +225,7 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
                                 modifier = Modifier.padding(top = 4.dp))
                         }
                         if (lista.isEmpty()) {
-                            item { Text("Sin movimientos hoy.", color = c.textoSuave, fontSize = 13.sp) }
+                            item { Text(if (esHoy) "Sin movimientos hoy." else "Sin movimientos este día.", color = c.textoSuave, fontSize = 13.sp) }
                         }
                         items(lista, key = { it.id }) { m ->
                             val esIn = m.tipo == "Ingreso"
@@ -231,6 +265,20 @@ fun PantallaCajaHoy(ctx: ContextoStaff) {
                 }
             }
         }
+    }
+}
+
+/** Flecha ‹ / › de la caja por día: zona de toque de 48 dp; apagada si no se puede. */
+@Composable
+private fun FlechaDia(simbolo: String, descripcion: String, habilitada: Boolean, onClick: () -> Unit) {
+    val c = Sania.colors
+    Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(Sania.shape.pill.dp))
+            .then(if (habilitada) Modifier.clickable(onClickLabel = descripcion, onClick = onClick) else Modifier)
+            .semantics { contentDescription = descripcion },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(simbolo, color = if (habilitada) c.navy else c.borde, fontSize = 28.sp, fontWeight = FontWeight.Bold)
     }
 }
 
