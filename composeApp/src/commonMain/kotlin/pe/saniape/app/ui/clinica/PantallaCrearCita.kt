@@ -1012,6 +1012,13 @@ fun PantallaCrearCita(
                     }
                 }
             }
+            // Agendada en OTRA sede que la que se está mirando: no aparece en esta
+            // agenda; se avisa dónde quedó para que no parezca perdida.
+            if (multiSede && sedeEstado.sedeId.isNotEmpty() && sedeId != null && sedeId != sedeEstado.sedeId) {
+                sedeEstado.sedes.find { it.id == sedeId }?.let {
+                    pe.saniape.app.ui.Toaster.info("Quedó en la agenda de ${it.nombre}. Cambia de sede arriba para verla.")
+                }
+            }
             onGuardada(fecha)
             onListo()
             return null
@@ -1419,11 +1426,12 @@ fun PantallaCrearCita(
                 // odontología, fisioterapia entra por Consulta y odontología
                 // directo al Diagnóstico; preguntar el tipo primero ofrecería
                 // etapas que esa especialidad no tiene.
-                // Sede (multisede): la activa, o a elegir si el Admin está en "todas".
+                // Sede (multisede): por defecto la activa; se puede cambiar a
+                // cualquiera de las sedes del usuario (sedeCitaElegible).
                 if (multiSede && sedeEstado.sedes.isNotEmpty()) {
                     Spacer(Modifier.height(Sania.dim.md))
                     Etiqueta("Sede")
-                    if (sedeForzada != null || sedeEstado.sedeId.isNotEmpty() || sedeEstado.sedes.size == 1) {
+                    if (!pe.saniape.app.data.staff.sedeCitaElegible(sedeForzada, sedeEstado.sedes.size)) {
                         SelectorBoton("🏢 " + (sedeEstado.sedes.find { it.id == sedeId }?.nombre ?: "Sede"), bloqueado = true) {}
                         if (sedeForzada != null) {
                             Text(

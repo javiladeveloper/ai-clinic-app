@@ -129,6 +129,17 @@ fun sedeForzadaCita(
 ): String? =
     if (multiSede && pacientesPorSede && sedePaciente != null && sedePaciente in sedesElegibles) sedePaciente else null
 
+/**
+ * ¿Quien agenda puede ELEGIR la sede de la cita? Sí, entre las sedes que tiene
+ * permitidas, aunque esté trabajando en una (22/12/2026, CLÍNICA GARCÍA: la
+ * recepción de cada local agenda en cualquiera de las dos). Gemelo del
+ * selector de CitaForm web. Antes la app la fijaba en la sede activa y solo el
+ * Admin en «todas las sedes» elegía. No elige si la cita va forzada a la sede
+ * del paciente o si el usuario tiene una sola sede.
+ */
+fun sedeCitaElegible(sedeForzada: String?, sedesDelUsuario: Int): Boolean =
+    sedeForzada == null && sedesDelUsuario > 1
+
 /** Estado de la sede activa (lo que observan las pantallas). */
 data class EstadoSede(
     val multiSede: Boolean = false,
