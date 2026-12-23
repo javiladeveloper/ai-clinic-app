@@ -72,7 +72,7 @@ import pe.saniape.app.data.staff.SaniBandejaRepo
 import pe.saniape.app.data.staff.SedeActiva
 import pe.saniape.app.data.staff.TramoBandeja
 import pe.saniape.app.data.staff.agregarPaginaVieja
-import pe.saniape.app.data.staff.bloqueaRespuestaPorCanal
+import pe.saniape.app.data.staff.bloqueaRespuesta
 import pe.saniape.app.data.staff.enlaceWhatsAppSede
 import pe.saniape.app.data.staff.esDelBot
 import pe.saniape.app.data.staff.esHistorialSani
@@ -370,6 +370,7 @@ fun PantallaBandejaSani(
             leadId = id,
             filaLista = leads.firstOrNull { it.id == id },
             etapas = etapas, miembros = miembros,
+            esAdmin = ctx.esAdmin,
             cache = cacheDetalles,
             onCerrar = { selId = null },
             // La conversación abierta manda sobre su fila (una acción se ve al instante).
@@ -522,6 +523,8 @@ private fun ChatSani(
     onLeadActualizado: (LeadSani) -> Unit,
     onRefrescarLista: () -> Unit,
     onAbrirPaciente: ((String) -> Unit)?,
+    /** El Admin responde WhatsApp desde aquí con la ventana abierta (23/12/2026). */
+    esAdmin: Boolean = false,
 ) {
     val c = Sania.colors
     val scope = rememberCoroutineScope()
@@ -629,7 +632,8 @@ private fun ChatSani(
             val l = d.lead
             val ventana = ventanaSani(d.mensajes, l.adsClickId != null)
             val canalCobra = l.canalOrigen == "whatsapp"
-            val bloqueado = bloqueaRespuestaPorCanal(l.canalOrigen)
+            // El Admin responde WhatsApp desde aquí con la ventana abierta (23/12/2026).
+            val bloqueado = bloqueaRespuesta(l.canalOrigen, esAdmin)
             if (l.botPausado) {
                 Text(
                     "Estás atendiendo tú. Sani no responde aquí hasta que se lo devuelvas" +
@@ -754,7 +758,7 @@ private fun ChatSani(
                     }
                     else -> {
                         if (ventana.restanMin < 180) Text(
-                            "⏳ Te quedan ${textoRestante(ventana.restanMin)} para responderle${if (canalCobra) " sin costo" else " por aquí"}",
+                            "⏳ Te quedan ${textoRestante(ventana.restanMin)} para responderle por aquí",
                             color = c.pend, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         )
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -33,6 +33,15 @@ class SaniBandejaTest {
         assertFalse(bloqueaRespuestaPorCanal("instagram"))
     }
 
+    /** 23/12/2026 (Jonathan): el admin responde WhatsApp desde su celular con la ventana abierta. */
+    @Test
+    fun adminRespondeWhatsApp() {
+        assertFalse(bloqueaRespuesta("whatsapp", esAdmin = true))
+        assertTrue(bloqueaRespuesta("whatsapp", esAdmin = false))
+        assertTrue(bloqueaRespuesta(null, esAdmin = true))       // canal desconocido: cerrado
+        assertFalse(bloqueaRespuesta("instagram", esAdmin = false))
+    }
+
     @Test
     fun ventanaDe24y72Horas() {
         val ahora = Instant.parse("2026-11-02T12:00:00Z")

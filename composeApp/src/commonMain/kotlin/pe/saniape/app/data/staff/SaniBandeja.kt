@@ -157,6 +157,17 @@ const val MOTIVO_NO_RESPONDER =
 fun bloqueaRespuestaPorCanal(canal: String?): Boolean =
     !RESPONDER_DESDE_SANIA && !(canal == "instagram" || canal == "messenger" || canal == "tiktok" || canal == "externo")
 
+/**
+ * EXCEPCIÓN (Jonathan, 23/12/2026; gemela de lib/mensajes-politica.ts): el ADMIN
+ * sí responde un WhatsApp desde aquí, también desde su celular, mientras la
+ * ventana esté abierta. Con la ventana cerrada ve el aviso de ventana, como en
+ * los otros canales. El servidor lo vuelve a comprobar con la ventana del lead.
+ */
+const val ADMIN_RESPONDE_EN_VENTANA = true
+
+/** ¿Se bloquea el envío desde aquí? (el canal, salvo el Admin en WhatsApp). */
+fun bloqueaRespuesta(canal: String?, esAdmin: Boolean): Boolean =
+    bloqueaRespuestaPorCanal(canal) && !(ADMIN_RESPONDE_EN_VENTANA && esAdmin && canal == "whatsapp")
 fun nombreCanalSani(canal: String): String = when (canal) {
     "whatsapp" -> "WhatsApp"; "instagram" -> "Instagram"; "messenger" -> "Facebook"
     "tiktok" -> "TikTok"; "externo" -> "Manual"; else -> canal
