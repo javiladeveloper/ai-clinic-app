@@ -75,6 +75,13 @@ import pe.saniape.app.data.staff.PuntoSerieHc
 import pe.saniape.app.data.staff.RecetaHc
 import pe.saniape.app.data.staff.SeccionHc
 import pe.saniape.app.data.staff.medidasControlPrenatalHc
+import pe.saniape.app.data.staff.CurvasEmbarazoHc
+import pe.saniape.app.data.staff.NOMBRE_CATEGORIA_IMC
+import pe.saniape.app.data.staff.PA_DIAST_ELEVADA
+import pe.saniape.app.data.staff.PA_SIST_ELEVADA
+import pe.saniape.app.data.staff.bandaAu
+import pe.saniape.app.data.staff.bandaGanancia
+import pe.saniape.app.data.staff.numEmb
 import pe.saniape.app.data.staff.TratamientoHc
 import pe.saniape.app.data.staff.hallazgosParaOdontograma
 import pe.saniape.app.data.staff.numeroHc
@@ -147,7 +154,7 @@ internal fun SeccionHistoria(s: SeccionHc, doc: HistoriaClinicaDoc, acc: Accione
             is DatosRecetasHc -> d.items.forEach { RecetaVista(it) }
             is DatosAntropometriaHc -> AntropometriaVista(d, doc.graficos)
             is DatosFotosHc -> FotosVista(d, doc.graficos)
-            is DatosControlesPrenatalesHc -> ControlesPrenatalesVista(d)
+            is DatosControlesPrenatalesHc -> ControlesPrenatalesVista(d, doc.graficos)
             is DatosReumaEvaluacionHc -> ReumaEvaluacionVista(d, doc.graficos)
             is DatosInfiltracionesHc -> InfiltracionesVista(d, doc.graficos)
             DatosNoLegiblesHc -> Aviso("No se pudo mostrar esta sección aquí — ver el PDF (🖨 Imprimir / compartir PDF).",
@@ -668,9 +675,10 @@ private fun AntropometriaVista(d: DatosAntropometriaHc, graficos: Boolean) {
 
 /** El cuadro del carné perinatal: el resumen (FUR, FPP, EG) y una tarjeta por control. */
 @Composable
-private fun ControlesPrenatalesVista(d: DatosControlesPrenatalesHc) {
+private fun ControlesPrenatalesVista(d: DatosControlesPrenatalesHc, graficos: Boolean) {
     val c = Sania.colors
     d.resumen.forEach { FilaPar(it) }
+    if (graficos) d.curvas?.let { CurvasEmbarazoVista(it) }
     if (d.resumen.isNotEmpty() && d.filas.isNotEmpty()) Spacer(Modifier.height(6.dp))
     d.filas.forEach { f ->
         Column(
@@ -686,6 +694,46 @@ private fun ControlesPrenatalesVista(d: DatosControlesPrenatalesHc) {
             if (pie.isNotEmpty()) TextoSuave(pie.joinToString(" · "))
         }
     }
+}
+
+/** Las curvas del embarazo (gemela de `curvasEmbarazoHtml`): AU, ganancia de peso y PA por semana de gestación. */
+@Composable
+private fun CurvasEmbarazoVista(cv: CurvasEmbarazoHc) {
+    val c = Sania.colors
+    val cat = cv.categoriaImc
+    if (cv.au.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        GraficoLineaHc(
+            "Altura uterina vs EG (banda: EG ± 2 cm)", "cm", cv.au.map { PuntoSerieHc(it.fecha, it.y) }, color = c.navy,
+            ejeX = EjeXGrafico(cv.au.map { it.x }, minOf(16.0, cv.au.minOf { it.x }), maxOf(41.0, cv.au.maxOf { it.x }), "sem"),
+            banda = bandaAu().map { BandaGrafico(it.x, it.min, it.max) },
+            textoPunto = { p, i -> "${numEmb(cv.au[i].x)} sem: ${numEmb(p.valor)} cm" },
+        )
+    }
+    if (cv.ganancia.isNotEmpty() && cat != null) {
+        Spacer(Modifier.height(10.dp))
+        GraficoLineaHc(
+            "Ganancia de peso vs EG (IOM${if (cv.multiple) " gemelar" else ""}: ${NOMBRE_CATEGORIA_IMC[cat].orEmpty().lowercase()})", "kg",
+            cv.ganancia.map { PuntoSerieHc(it.fecha, it.y) }, color = c.teal,
+            ejeX = EjeXGrafico(cv.ganancia.map { it.x }, 0.0, maxOf(41.0, cv.ganancia.maxOf { it.x }), "sem"),
+            banda = bandaGanancia(cat, cv.multiple).map { BandaGrafico(it.x, it.min, it.max) },
+            textoPunto = { p, i -> "${numEmb(cv.ganancia[i].x)} sem: ${if (p.valor > 0) "+" else ""}${numEmb(p.valor)} kg" },
+        )
+    }
+    if (cv.paSistolica.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        val dia = cv.paDiastolica
+        GraficoLineaHc(
+            "Presión arterial vs EG (mmHg)", "mmHg", cv.paSistolica.map { PuntoSerieHc(it.fecha, it.y) }, color = c.navy,
+            nombre = "Sistólica",
+            serie2 = if (dia.size == cv.paSistolica.size) SerieGrafico("Diastólica", dia.map { PuntoSerieHc(it.fecha, it.y) }, c.teal) else null,
+            ejeX = EjeXGrafico(cv.paSistolica.map { it.x }, minOf(8.0, cv.paSistolica.minOf { it.x }), maxOf(41.0, cv.paSistolica.maxOf { it.x }), "sem"),
+            lineas = listOf(LineaRefGrafico(PA_SIST_ELEVADA.toDouble(), "$PA_SIST_ELEVADA"), LineaRefGrafico(PA_DIAST_ELEVADA.toDouble(), "$PA_DIAST_ELEVADA")),
+            textoPunto = { p, i -> "${numEmb(cv.paSistolica[i].x)} sem: ${numEmb(p.valor)}/${dia.getOrNull(i)?.let { numEmb(it.y) } ?: "—"} mmHg" },
+            alto = 140.dp,
+        )
+    }
+    Spacer(Modifier.height(6.dp))
 }
 
 // ── Reumatología: 🦴 evaluación articular y 💉 infiltraciones (25/11/2026) ──────

@@ -402,5 +402,24 @@ class HistoriaClinicaParseoTest {
         assertEquals("EG 10 sem · PA 100/60 · 58 kg", medidasControlPrenatalHc(d.filas[0]))
         assertEquals("EG 24 sem 5 d · PA 110/70 · 63.5 kg · AU 24 cm · LCF 140", medidasControlPrenatalHc(d.filas[1]))
         assertEquals("2026-09-20", d.filas[1].proximoControl)
+        assertEquals(null, d.curvas)
+    }
+
+    /** La web manda las curvas ya calculadas (AU, ganancia, PA) — la app las dibuja tal cual. */
+    @Test fun obstetriciaCurvasDelEmbarazo() {
+        val json = """{"version":1,"formato":"especialidad","graficos":true,"rubros":["obstetricia"],
+          "bloques":[{"id":"obstetricia","rubro":"obstetricia","titulo":"🤰 Obstetricia","secciones":[
+            {"id":"controles_prenatales:obstetricia","tipo":"controles_prenatales","titulo":"Controles prenatales","obligatoria":false,
+             "datos":{"resumen":[],"filas":[],
+               "curvas":{"au":[{"x":24.7,"y":24,"fecha":"2026-08-21"}],
+                 "ganancia":[{"x":10,"y":1.5,"fecha":"2026-05-10"},{"x":24.7,"y":7,"fecha":"2026-08-21"}],
+                 "categoriaImc":"normal","multiple":false,
+                 "paSistolica":[{"x":10,"y":100,"fecha":"2026-05-10"}],"paDiastolica":[{"x":10,"y":60,"fecha":"2026-05-10"}]}}}]}]}"""
+        val doc = parsearHistoriaClinica(json)!!
+        val cv = assertIs<DatosControlesPrenatalesHc>(doc.secciones.single().datos).curvas!!
+        assertEquals(24.7, cv.au.single().x)
+        assertEquals(listOf(1.5, 7.0), cv.ganancia.map { it.y })
+        assertEquals("normal", cv.categoriaImc)
+        assertEquals(60.0, cv.paDiastolica.single().y)
     }
 }

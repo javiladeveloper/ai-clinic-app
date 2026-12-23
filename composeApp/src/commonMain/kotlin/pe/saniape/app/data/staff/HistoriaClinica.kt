@@ -485,7 +485,24 @@ data class DatosControlesPrenatalesHc(
     /** FUR, FPP, edad gestacional hoy, N° de controles. */
     val resumen: List<ParHc> = emptyList(),
     val filas: List<ControlPrenatalHc> = emptyList(),
+    /** Las curvas (AU, ganancia de peso, PA) ya calculadas por la web; null si no hay nada que dibujar. */
+    val curvas: CurvasEmbarazoHc? = null,
 ) : DatosHc
+
+/** x = semana de gestación; y = la medida. Gemela de `PuntoCurvaEmbarazoHC` (lib/historia-tipos.ts). */
+@Serializable
+data class PuntoCurvaEmbarazoHc(val x: Double = 0.0, val y: Double = 0.0, val fecha: String = "")
+
+@Serializable
+data class CurvasEmbarazoHc(
+    val au: List<PuntoCurvaEmbarazoHc> = emptyList(),
+    val ganancia: List<PuntoCurvaEmbarazoHc> = emptyList(),
+    /** 'bajo' | 'normal' | 'sobrepeso' | 'obesidad' — elige la banda IOM. */
+    val categoriaImc: String? = null,
+    val multiple: Boolean = false,
+    val paSistolica: List<PuntoCurvaEmbarazoHc> = emptyList(),
+    val paDiastolica: List<PuntoCurvaEmbarazoHc> = emptyList(),
+)
 
 /** "EG 24 sem 3 d · PA 110/70 · 63.5 kg · AU 24 cm · LCF 140" — lo medido en un control, en una línea. */
 fun medidasControlPrenatalHc(f: ControlPrenatalHc): String = listOfNotNull(
