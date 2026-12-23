@@ -111,7 +111,7 @@ class AtencionViewModel(
      */
     var oftalmo by mutableStateOf(false); private set
     /** El examen oftalmológico va en esta atención (oftalmología y no es un procedimiento). */
-    val examenOftalmoActivo: Boolean get() = oftalmo && datos?.flags?.esProcedimiento == false
+    val examenOftalmoActivo: Boolean get() = datos?.flags?.let { examenOftalmoEnAtencion(oftalmo, it) } == true
     /**
      * OTORRINOLARINGOLOGÍA (atencionEsOtorrino de la web, 2026-11-03): frases
      * (otoscopía, rinoscopía…), CIE-10 y exámenes del oído, nariz y garganta. La
@@ -198,7 +198,7 @@ class AtencionViewModel(
                     otorrino = variantes.otorrino
                     reuma = d.flags.variante == "reuma"
                     trauma = d.flags.variante == "trauma"
-                    borrador = borradorDesde(d, miTerapeutaId, psiq, oftalmo = variantes.oftalmo && !d.flags.esProcedimiento)
+                    borrador = borradorDesde(d, miTerapeutaId, psiq, oftalmo = examenOftalmoEnAtencion(variantes.oftalmo, d.flags))
                     if (psiq && instrumentos == null) cargarInstrumentos()
                     if (psiq && certificadoDisponible != true) {
                         viewModelScope.launch { certificadoDisponible = pe.saniape.app.data.staff.CertificadoRepo.disponible() }
@@ -475,7 +475,7 @@ class AtencionViewModel(
                 val esProc = datos?.flags?.esProcedimiento == true
                 // Psiquiatría: el examen mental aprende bajo su propia clave (un servidor viejo lo ignora).
                 val mental = if (psiq && !esProc) borrador.examenMental?.takeIf { it.isNotBlank() } else null
-                val textos = borrador.textos.filterKeys { it in camposFrases(esProc) } +
+                val textos = borrador.textos.filterKeys { it in camposFrases(esProc, datos?.flags?.historiaEnProcedimiento) } +
                     (if (mental != null) mapOf("examen_mental" to mental) else emptyMap())
                 val nota = notaProcedimiento?.trim()?.takeIf { it.isNotEmpty() }
                 val r = AtencionRepo.terminar(citaId, nota, textos)
@@ -498,8 +498,18 @@ class AtencionViewModel(
  * Lo que `terminar` usa para aprender frases frecuentes. Como la web: en un
  * procedimiento no se aprenden motivo ni examen (no se escriben ahí).
  */
-internal fun camposFrases(esProcedimiento: Boolean): Set<String> =
-    if (esProcedimiento) setOf("tratamiento") else setOf("motivo_consulta", "examen_fisico", "tratamiento")
+internal fun camposFrases(esProcedimiento: Boolean, historiaEnProcedimiento: String? = null): Set<String> =
+    // Otorrino (23/12/2026): el procedimiento lleva la historia completa y aprende motivo y examen.
+    if (esProcedimiento && historiaEnProcedimiento != "otorrino") setOf("tratamiento")
+    else setOf("motivo_consulta", "examen_fisico", "tratamiento")
+
+/**
+ * ¿Va el examen oftalmológico estructurado? En la consulta de oftalmología y, desde el 23/12/2026,
+ * en la cita de su examen o procedimiento (OCT, campimetría) cuando el servidor manda el paso
+ * «examen» (pasosProcedimientoOftalmo), como la web.
+ */
+internal fun examenOftalmoEnAtencion(oftalmo: Boolean, f: pe.saniape.app.data.staff.FlagsConsulta): Boolean =
+    oftalmo && (!f.esProcedimiento || f.pasos.any { it.clave == "examen" })
 
 /** Número de la base → texto editable, sin ".0" al final (70.0 → "70", 36.5 → "36.5"). */
 internal fun vitalATexto(v: Double?): String {

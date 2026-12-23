@@ -140,6 +140,20 @@ class BorradorDesdeTest {
     fun camposFrases_procedimientoSoloIndicaciones() {
         assertEquals(setOf("motivo_consulta", "examen_fisico", "tratamiento"), camposFrases(false))
         assertEquals(setOf("tratamiento"), camposFrases(true))
+        assertEquals(setOf("tratamiento"), camposFrases(true, "oftalmo"))
+    }
+
+    /** Dr. Luis (22/12/2026): el procedimiento de otorrino lleva la historia completa y aprende motivo y examen. */
+    @Test
+    fun procedimientoConHistoria_otorrinoAprendeYOftalmoLlevaExamenDelOjo() {
+        assertEquals(setOf("motivo_consulta", "examen_fisico", "tratamiento"), camposFrases(true, "otorrino"))
+        fun flags(esProc: Boolean, vararg claves: String) = pe.saniape.app.data.staff.FlagsConsulta(
+            esProcedimiento = esProc, pasos = claves.map { pe.saniape.app.data.staff.PasoAtencion(it, it) },
+        )
+        assertTrue(examenOftalmoEnAtencion(true, flags(false, "motivo", "examen")))
+        assertTrue(examenOftalmoEnAtencion(true, flags(true, "procedimiento", "examen", "cierre")))
+        assertFalse(examenOftalmoEnAtencion(true, flags(true, "procedimiento", "vitales", "cierre")))
+        assertFalse(examenOftalmoEnAtencion(false, flags(false, "motivo", "examen")))
     }
 
     @Test

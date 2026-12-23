@@ -270,6 +270,12 @@ data class FlagsConsulta(
     val variante: String? = null,
     val dental: Boolean = false,
     val esProcedimiento: Boolean = false,
+    /**
+     * La cita del procedimiento abre la historia (23/12/2026, procedimientoAbreHistoria de la web):
+     * "oftalmo" = examen del ojo (y anamnesis si es nuevo), "otorrino" = historia completa.
+     * null = el procedimiento de siempre (o un servidor anterior).
+     */
+    val historiaEnProcedimiento: String? = null,
     val recetasAplica: Boolean = false,
     val especialidadId: String? = null,
     val puedeAtender: Boolean = false,
