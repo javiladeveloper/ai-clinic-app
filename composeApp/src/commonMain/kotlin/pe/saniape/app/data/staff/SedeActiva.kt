@@ -313,6 +313,7 @@ data class SedeBaseTerapeuta(val sedeId: String?, val horarioFlexible: Boolean)
  * Profesionales que se ofrecen al agendar en la sede el día [dia]. Gemelo de
  * `profesionalesEnSede` (web):
  *  · Tiene franjas cargadas → solo si alguna de ESE día es de esa sede.
+ *  · A demanda sin sede base → en todas las sedes.
  *  · A demanda o sin ninguna franja en la semana → por su sede base (sin sede = principal).
  *  · [mantener]: el ya elegido no se borra de la lista.
  * Sin filtro (sin multisede o consolidado) → la lista tal cual.
@@ -333,7 +334,10 @@ fun <T> profesionalesEnSede(
         if (mantener != null && id == mantener) return@filter true
         val suyas = porProfesional[id].orEmpty()
         val b = base[id]
-        if (b?.horarioFlexible == true || suyas.isEmpty()) enSede(b?.sedeId, f)
+        // A demanda y SIN sede base → en todas las sedes (CLÍNICA GARCÍA 23/12/2026:
+        // la doctora atiende en las dos; gemelo de enSedeBase en lib/sedes.ts).
+        if (b?.horarioFlexible == true && b.sedeId == null) true
+        else if (b?.horarioFlexible == true || suyas.isEmpty()) enSede(b?.sedeId, f)
         else suyas.any { it.dia == dia && enSede(it.sedeId, f) }
     }
 }
