@@ -93,6 +93,8 @@ data class ResultadosSaniMes(
     val pacientesNuevos: Int = 0,
     /** null = quien mira no tiene pagos/finanzas: no se muestra. */
     val cobrado: Double? = null,
+    /** Cita por cita (solo con `detalle=1`): la hoja «Lo que trajo Sani», ResultadosSani.kt. */
+    val filas: List<FilaSaniCita> = emptyList(),
 )
 
 /** Una página de la bandeja y si LeadAI separó lo vivo del historial. */
@@ -377,6 +379,10 @@ object SaniBandejaRepo {
     /** Lo que Sani trajo en el mes (franja «📈 Este mes, Sani te trajo…»). */
     suspend fun resultados(mes: String): ResultadosSaniMes? =
         (leer("$API/resultados?mes=$mes", "") { jsonSani.decodeFromString(ResultadosSaniMes.serializer(), it) } as? RespuestaBandeja.Ok)?.dato
+
+    /** Lo mismo con el detalle cita por cita y lo cobrado por cada una (hoja «Lo que trajo Sani»). */
+    suspend fun resultadosDetalle(mes: String): ResultadosSaniMes? =
+        (leer("$API/resultados?mes=$mes&detalle=1", "") { jsonSani.decodeFromString(ResultadosSaniMes.serializer(), it) } as? RespuestaBandeja.Ok)?.dato
 
     /**
      * Acción humana sobre la conversación (responder, sugerir_respuesta,

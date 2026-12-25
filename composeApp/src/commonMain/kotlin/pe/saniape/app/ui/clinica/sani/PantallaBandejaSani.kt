@@ -406,6 +406,7 @@ private fun FranjaResultados() {
     val actual = remember { hoyClinicaIso().take(7) }
     var mes by remember { mutableStateOf(actual) }
     var datos by remember { mutableStateOf<ResultadosSaniMes?>(null) }
+    var verDetalle by remember { mutableStateOf(false) }
     LaunchedEffect(mes) { datos = SaniBandejaRepo.resultados(mes) }
     val d = datos ?: return
     if (d.agendadas == 0 && mes == actual && d.pacientesNuevos == 0) return
@@ -424,12 +425,20 @@ private fun FranjaResultados() {
             Dato(d.pacientesNuevos.toString(), if (d.pacientesNuevos == 1) "paciente nuevo" else "pacientes nuevos", c.texto)
             d.cobrado?.let { Dato("S/ ${pe.saniape.app.data.staff.textoMonto(it)}", "cobrados", c.ok) }
         }
-        Text(
-            if (mes == actual) "Ver mes anterior" else "Ver este mes", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(Sania.shape.sm.dp))
-                .tocable { mes = if (mes == actual) mesAnteriorSani(actual) else actual }.padding(4.dp),
-        )
+        Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // El detalle cita por cita, con PDF y Excel (gemela de /mensajes/resultados, 25/12/2026).
+            Text(
+                "Ver detalle", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp)).tocable { verDetalle = true }.padding(4.dp),
+            )
+            Text(
+                if (mes == actual) "Ver mes anterior" else "Ver este mes", color = c.navy, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(Sania.shape.sm.dp))
+                    .tocable { mes = if (mes == actual) mesAnteriorSani(actual) else actual }.padding(4.dp),
+            )
+        }
     }
+    if (verDetalle) HojaResultadosSani(mesInicial = mes, mesActual = actual, onCerrar = { verDetalle = false })
 }
 
 @Composable
