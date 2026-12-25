@@ -241,7 +241,7 @@ internal fun SeccionTusRedes(d: JsonObject, ctx: ContextoStaff, onVolver: () -> 
     }
 }
 
-// ─── 💳 Cobros por la app (Mercado Pago) ─────────────────────────────────────
+// ─── 💳 Cobros en línea (Mercado Pago) ─────────────────────────────────────
 
 @Composable
 internal fun SeccionCobrosOnline(d: JsonObject, onVolver: () -> Unit, onCambio: () -> Unit) {
@@ -277,7 +277,7 @@ internal fun SeccionCobrosOnline(d: JsonObject, onVolver: () -> Unit, onCambio: 
     if (confirmarDesconectar) AlertaConTeclado(
         onDismissRequest = { confirmarDesconectar = false },
         title = { Text("¿Desconectar Mercado Pago?", fontWeight = FontWeight.Bold) },
-        text = { Text("Tus pacientes dejarán de poder pagar desde la app. Los pagos ya cobrados no se tocan.") },
+        text = { Text("Tus pacientes dejarán de poder pagar en línea. Los pagos ya cobrados no se tocan.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmarDesconectar = false
@@ -291,21 +291,21 @@ internal fun SeccionCobrosOnline(d: JsonObject, onVolver: () -> Unit, onCambio: 
         containerColor = c.superficie,
     )
 
-    SubPantalla("Cobros por la app", onVolver) {
+    SubPantalla("Cobros en línea", onVolver) {
         val e = estado
         if (e == null && errorEstado != null) { ErrorCarga(errorEstado) { errorEstado = null; recarga++ }; return@SubPantalla }
         if (e == null) { CargandoLista(); return@SubPantalla }
-        Ayuda("Conecta tu cuenta de Mercado Pago y tus pacientes podrán pagar su tratamiento desde la app, con tarjeta o Yape. El dinero llega directo a tu cuenta, no pasa por Sania.")
+        Ayuda("Conecta tu cuenta de Mercado Pago y tus pacientes podrán pagar su tratamiento desde su portal web, con tarjeta o Yape. El dinero llega directo a tu cuenta, no pasa por Sania.")
         val conectado = e.b("conectado") && !e.b("vencido")
         val pct = e.n("comisionPct") ?: 3.5
         val pctTxt = if (pct % 1.0 == 0.0) pct.toInt().toString() else pct.toString()
         if (conectado) {
-            Aviso("✓ Tu cuenta está conectada" + (e.s("cuentaMp")?.let { " · Mercado Pago n.º $it" } ?: "") + "\nTus pacientes ya pueden pagar desde la app." +
+            Aviso("✓ Tu cuenta está conectada" + (e.s("cuentaMp")?.let { " · Mercado Pago n.º $it" } ?: "") + "\nTus pacientes ya pueden pagar en línea." +
                 when (e.bn("aceptaYape")) { true -> " Tu cuenta acepta Yape."; false -> " Tu cuenta no tiene Yape habilitado: solo podrán pagar con tarjeta."; else -> "" }, "ok")
             e.i("diasParaVencer")?.takeIf { it < 30 }?.let { Aviso("Tu conexión vence en $it día${if (it != 1) "s" else ""}. Vuelve a conectarla para que tus pacientes sigan pudiendo pagar.") }
             Tarjeta {
                 Ayuda("De cada pago se descuentan dos cosas, ambas sobre el total cobrado: la comisión de Mercado Pago (la de su pasarela, como con cualquier POS) y el $pctTxt% de Sania. El resto llega a tu cuenta de Mercado Pago.")
-                Ayuda("Para que tus pacientes vean el botón de pagar, enciéndelo en «App del paciente».")
+                Ayuda("Para que tus pacientes vean el botón de pagar, enciéndelo en «Portal del paciente».")
             }
             Tarjeta("Recargo por pagar con tarjeta") {
                 Ayuda("Se suma al cobro para cubrir las comisiones. Déjalo en 0 si prefieres asumirlas tú.")
@@ -332,7 +332,7 @@ internal fun SeccionCobrosOnline(d: JsonObject, onVolver: () -> Unit, onCambio: 
                 Ayuda("«Volver a conectar» usa la cuenta que tengas abierta en Mercado Pago; no permite elegir otra. Para conectar una cuenta distinta, abre Sania en una ventana de incógnito del navegador y conéctala desde Configuración.")
             }
         } else {
-            if (e.b("vencido")) Aviso("Tu conexión con Mercado Pago venció. Tus pacientes no pueden pagar por la app hasta que la renueves.", "error")
+            if (e.b("vencido")) Aviso("Tu conexión con Mercado Pago venció. Tus pacientes no pueden pagar en línea hasta que la renueves.", "error")
             Tarjeta {
                 Ayuda("• Tus pacientes pagan su saldo desde el celular, sin ir a la clínica\n• Con tarjeta o Yape, según lo que acepte tu cuenta\n• El pago entra solo a la ficha del paciente y a tu caja del día\n• Sania cobra $pctTxt% por pago, y Mercado Pago su comisión de pasarela — como con cualquier POS", c.texto)
             }

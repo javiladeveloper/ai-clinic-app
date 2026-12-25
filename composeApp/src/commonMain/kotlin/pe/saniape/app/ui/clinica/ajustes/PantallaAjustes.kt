@@ -167,13 +167,13 @@ private fun ListaSecciones(d: JsonObject, ctx: ContextoStaff, scroll: ScrollStat
             // manda `consentimientoInformado`; uno viejo no lo manda (= como antes).
             if (d.b("historiaMedica")) add(FilaSeccion("historia-clinica", "📄  Historia clínica y consentimiento informado", "IPRESS y plantillas por procedimiento"))
             else if (d.b("consentimientoInformado")) add(FilaSeccion("historia-clinica", "📄  Consentimiento informado", "Plantillas por procedimiento"))
-            add(FilaSeccion("app-paciente", "📱  App del paciente", "Reservar, pagar y ver su saldo"))
+            add(FilaSeccion("app-paciente", "🌐  Portal del paciente", "Reservar, pagar y ver su saldo"))
         },
         "MENSAJES Y COBROS" to listOfNotNull(
             FilaSeccion("tus-redes", "💬  Tus redes", "WhatsApp, Instagram, Facebook y TikTok"),
             // 🤖 Cómo conversa Sani (seguimiento, precio repetido, bienvenida): solo el Admin.
             if (ctx.esAdmin) FilaSeccion("sani", "🤖  Sani: cómo conversa", "Seguimiento antes de 24 h, precio repetido y bienvenida") else null,
-            FilaSeccion("cobros", "💳  Cobros por la app", "Mercado Pago"),
+            FilaSeccion("cobros", "💳  Cobros en línea", "Mercado Pago"),
             FilaSeccion("notificaciones", "🔔  Recordatorios por WhatsApp",
                 if (!plan.b("whatsapp")) "🔒 Plan Plus" else if (cfg.b("recordatoriosActivo")) "Encendidos" else "Apagados"),
         ),

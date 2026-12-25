@@ -683,9 +683,9 @@ internal fun SeccionResenas(d: JsonObject, onVolver: () -> Unit) {
     }
 }
 
-// ─── 📱 App del paciente ────────────────────────────────────────────────────
+// ─── 🌐 Portal del paciente ────────────────────────────────────────────────────
 
-/** Reservar, pagar y ver el saldo desde la app del paciente. Cada interruptor guarda al tocarlo. */
+/** Reservar, pagar y ver el saldo desde el portal web del paciente. Cada interruptor guarda al tocarlo. */
 @Composable
 internal fun SeccionAppPaciente(d: JsonObject, onVolver: () -> Unit, onCambio: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -710,18 +710,18 @@ internal fun SeccionAppPaciente(d: JsonObject, onVolver: () -> Unit, onCambio: (
         }
     }
 
-    SubPantalla("App del paciente", onVolver) {
-        Ayuda("Lo que tus pacientes pueden hacer desde la app y su portal web. Todo empieza apagado: tú decides qué habilitar.")
+    SubPantalla("Portal del paciente", onVolver) {
+        Ayuda("Lo que tus pacientes pueden hacer desde su portal web. Todo empieza apagado: tú decides qué habilitar.")
         Tarjeta {
-            FilaInterruptor("Reservar citas por la app",
+            FilaInterruptor("Reservar citas en línea",
                 if (tieneReservas) "El paciente agenda su propia cita (tú la confirmas en la agenda)." else "Disponible en el plan Plus.",
                 reservas, habilitado = esAdmin && tieneReservas && ocupado != "reservas") { v ->
-                cambiar("reservas", v, { reservas = it }, if (v) "Tus pacientes ya pueden reservar citas" else "Reservas por la app apagadas")
+                cambiar("reservas", v, { reservas = it }, if (v) "Tus pacientes ya pueden reservar citas" else "Reservas en línea apagadas")
             }
-            FilaInterruptor("Pagar desde la app",
-                if (mpConectado) "El paciente paga su saldo con tarjeta o Yape. Apagado: cobra en recepción." else "Primero conecta Mercado Pago en «Cobros por la app».",
+            FilaInterruptor("Pagar en línea",
+                if (mpConectado) "El paciente paga su saldo con tarjeta o Yape. Apagado: cobra en recepción." else "Primero conecta Mercado Pago en «Cobros en línea».",
                 pago, habilitado = esAdmin && mpConectado && ocupado != "pagoOnline") { v ->
-                cambiar("pagoOnline", v, { pago = it }, if (v) "Tus pacientes ya pueden pagar desde la app" else "Pago por la app apagado — cobras en recepción")
+                cambiar("pagoOnline", v, { pago = it }, if (v) "Tus pacientes ya pueden pagar en línea" else "Pago en línea apagado — cobras en recepción")
             }
             FilaInterruptor("Mostrar el saldo al paciente", "Cuánto costó, cuánto pagó y cuánto debe. Apagado: solo ve su tratamiento.",
                 saldo, habilitado = esAdmin && ocupado != "mostrarSaldo") { v ->
