@@ -207,7 +207,7 @@ internal fun SeccionTusRedes(d: JsonObject, ctx: ContextoStaff, onVolver: () -> 
                 }
             }
             if (sel == "whatsapp" && conectados.isNotEmpty()) {
-                Ayuda("💡 ¿Quieres que Sani deje de responder un tiempo? No toques el número: apágalo con el interruptor en Sani → Cómo se comporta.")
+                Ayuda("💡 ¿Quieres que Sani deje de responder un tiempo? No toques el número: apágalo con el interruptor en Sani → Configurar Sani.")
             }
             when {
                 !esAdmin -> Ayuda("Solo el administrador de la clínica puede conectar o desconectar redes.")
